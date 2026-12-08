@@ -1,16 +1,16 @@
 const Employee = require("../models/Employee");
 const jwt = require("jsonwebtoken");
+const { getJwtSecret, getJwtExpiresIn } = require("../config/env");
 
 const generateToken = (employee) => {
-  const jwtSecret = "Psingh@12345";
   return jwt.sign(
     {
       id: employee._id,
       role: "EMPLOYEE",
       organizationId: employee.organizationId,
     },
-    jwtSecret,
-    { expiresIn: "7d" }
+    getJwtSecret(),
+    { expiresIn: getJwtExpiresIn() }
   );
 };
 

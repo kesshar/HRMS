@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import API from "../services/api";
+import API, { resolveAssetUrl } from "../services/api";
 
 function EmployeeProfile() {
   const [profile, setProfile] = useState(null);
@@ -63,7 +63,7 @@ function EmployeeProfile() {
           <div className="relative group">
             {profile.profilePic ? (
               <img 
-                src={`${API.defaults.baseURL.replace('/api', '')}${profile.profilePic}`} 
+                src={resolveAssetUrl(profile.profilePic)} 
                 alt={profile.name} 
                 className="w-24 h-24 rounded-full object-cover border-4 border-white shadow-lg"
               />

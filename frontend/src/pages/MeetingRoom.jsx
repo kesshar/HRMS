@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import axios from 'axios';
+import API, { SOCKET_URL } from '../services/api';
 
 const MeetingRoom = () => {
   const { meetingId } = useParams();
@@ -28,8 +28,6 @@ const MeetingRoom = () => {
   const socketRef = useRef(null);
   const localStreamRef = useRef(null);
 
-  const token = localStorage.getItem('employeeToken');
-  const API_URL = 'http://localhost:5000';
   const userId = localStorage.getItem('userId');
 
   useEffect(() => {
@@ -50,9 +48,7 @@ const MeetingRoom = () => {
 
   const fetchMeetingDetails = async () => {
     try {
-      const response = await axios.get(`${API_URL}/api/meetings/${meetingId}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await API.get(`/meetings/${meetingId}`);
       setMeeting(response.data);
     } catch (error) {
       console.error('Error fetching meeting details:', error);
@@ -62,7 +58,7 @@ const MeetingRoom = () => {
   };
 
   const initializeSocket = () => {
-    const newSocket = io(API_URL);
+    const newSocket = io(SOCKET_URL);
     socketRef.current = newSocket;
     setSocket(newSocket);
 

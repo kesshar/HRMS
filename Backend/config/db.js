@@ -2,8 +2,10 @@ const mongoose = require("mongoose");
 
 const connectDB = async () => {
   try {
-    // Use hardcoded URI for now since .env has formatting issues
-    const uri = process.env.MONGO_URI;
+    const uri = (process.env.MONGO_URI || "").trim();
+    if (!uri) {
+      throw new Error("MONGO_URI environment variable is not defined");
+    }
     const conn = await mongoose.connect(uri);
 
     console.log(`MongoDB Connected: ${conn.connection.host}`);

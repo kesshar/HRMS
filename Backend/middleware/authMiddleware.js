@@ -70,6 +70,7 @@
 // };
 
 const jwt = require("jsonwebtoken");
+const { getJwtSecret } = require("../config/env");
 
 /*
 ==================================================
@@ -91,7 +92,7 @@ const protect = (req, res, next) => {
   }
 
   try {
-    const jwtSecret = process.env.JWT_SECRET || "Psingh@12345";
+    const jwtSecret = getJwtSecret();
     const decoded = jwt.verify(token, jwtSecret);
 
     console.log("protect middleware: token present");

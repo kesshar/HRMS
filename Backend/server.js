@@ -9,6 +9,13 @@ const { Server } = require("socket.io");
 const orgRoutes = require("./routes/orgRoutes");
 
 const connectDB = require("./config/db");
+const {
+  getCorsOptions,
+  getPort,
+  getBodyLimit,
+  shouldEnableDebugRoutes,
+  validateProductionEnv,
+} = require("./config/env");
 
 // Routes
 const authRoutes = require("./routes/authRoutes");
@@ -21,6 +28,7 @@ const reportRoutes = require("./routes/reportRoutes");
 const attendanceRoutes = require("./routes/attendanceRoutes");
 const performanceRoutes = require("./routes/performanceRoutes");
 const meetingRoutes = require("./routes/meetingRoutes");
+const healthRoutes = require("./routes/healthRoutes");
 
 // Middleware
 const { errorHandler, notFound } = require("./middleware/errorMiddleWare");
@@ -30,34 +38,28 @@ const { errorHandler, notFound } = require("./middleware/errorMiddleWare");
 const app = express();
 
 // Middlewares
-// Configure CORS to allow the frontend (localhost for dev and deployed origin)
-app.use(
-  cors({
-    origin: [
-      "http://localhost:5173",
-      "https://zenith-hr-tpbb.onrender.com",
-    ],
-    credentials: true,
-  })
-);
+// Configure CORS from environment variables (CORS_ORIGINS / FRONTEND_URL)
+const corsOptions = getCorsOptions();
+app.use(cors(corsOptions));
 
-app.use(express.json({ limit: '50mb' })); // for JSON body parsing (increased for base64 image proofs)
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+const bodyLimit = getBodyLimit();
+app.use(express.json({ limit: bodyLimit })); // for JSON body parsing (increased for base64 image proofs)
+app.use(express.urlencoded({ limit: bodyLimit, extended: true }));
 
 // Static folder for file uploads
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-// Connect Database
-connectDB();
-
 // Routes
+app.use("/health", healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/employees", employeeRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/employee-auth", require("./routes/employeeAuthRoutes"));
-app.use("/api/debug", require("./routes/debugRoutes"));
+if (shouldEnableDebugRoutes()) {
+  app.use("/api/debug", require("./routes/debugRoutes"));
+}
 app.use("/api/org", orgRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/reports", reportRoutes);
@@ -77,18 +79,14 @@ app.get("/", (req, res) => {
 app.use(notFound);
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5001;
+const PORT = getPort();
 
 const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
-    origin: [
-      "http://localhost:5173",
-      "https://zenith-hr-tpbb.onrender.com",
-    ],
+    ...corsOptions,
     methods: ["GET", "POST"],
-    credentials: true,
   },
 });
 
@@ -429,6 +427,12 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  validateProductionEnv();
+  connectDB();
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+module.exports = { app, server, io };

@@ -1,5 +1,6 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { getJwtSecret, getJwtExpiresIn } = require("../config/env");
 
 
 const Organization = require("../models/Organization");
@@ -9,10 +10,8 @@ const User = require("../models/User");
 
 // Generate Token
 const generateToken = (id, role, organizationId) => {
-  // Use hardcoded JWT secret for now since .env has formatting issues
-  const jwtSecret = "Psingh@12345";
-  return jwt.sign({ id, role, organizationId }, jwtSecret, {
-    expiresIn: "7d",
+  return jwt.sign({ id, role, organizationId }, getJwtSecret(), {
+    expiresIn: getJwtExpiresIn(),
   });
 };
 
@@ -98,16 +97,14 @@ const login = async (req, res) => {
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
-    // Use hardcoded JWT secret for now since .env has formatting issues
-    const jwtSecret = "Psingh@12345";
     const token = jwt.sign(
       {
         userId: user._id,
         role: user.role,
         orgId: user.organizationId,
       },
-      jwtSecret,
-      { expiresIn: "7d" }
+      getJwtSecret(),
+      { expiresIn: getJwtExpiresIn() }
     );
 
     res.json({ token, userId: user._id, role: user.role });

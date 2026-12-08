@@ -2,6 +2,7 @@ const Meeting = require('../models/Meeting');
 const MeetingSession = require('../models/MeetingSession');
 const Employee = require('../models/Employee');
 const crypto = require('crypto');
+const { getJitsiBaseUrl } = require('../config/env');
 
 // Create a new meeting
 const createMeeting = async (req, res) => {
@@ -527,7 +528,7 @@ const createJitsiMeeting = async (req, res) => {
 
     // Generate a unique, URL-safe room ID
     const roomId = `hrms-${organizationId.toString().slice(-6)}-${crypto.randomBytes(4).toString('hex')}`;
-    const jitsiLink = `https://meet.jit.si/${roomId}`;
+    const jitsiLink = `${getJitsiBaseUrl()}/${roomId}`;
 
     // Deactivate any existing active Jitsi meeting for this org
     await Meeting.updateMany(

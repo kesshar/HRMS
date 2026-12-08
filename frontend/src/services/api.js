@@ -1,9 +1,32 @@
 import axios from "axios";
 
+const DEFAULT_API_URL = "http://localhost:5000/api";
+
+const normalizeUrl = (url) => String(url || "").trim().replace(/\/+$/, "");
+
+const rawApiUrl = normalizeUrl(import.meta.env.VITE_API_URL || DEFAULT_API_URL);
+
+export const API_BASE_URL = rawApiUrl.endsWith("/api")
+  ? rawApiUrl
+  : `${rawApiUrl}/api`;
+
+export const BACKEND_URL = API_BASE_URL.replace(/\/api$/, "");
+
+export const SOCKET_URL = normalizeUrl(
+  import.meta.env.VITE_SOCKET_URL || BACKEND_URL
+);
+
+export const resolveAssetUrl = (assetPath) => {
+  if (!assetPath) return null;
+  const normalized = String(assetPath).trim().replace(/\\/g, "/");
+  if (!normalized) return null;
+  if (/^(https?:|data:|blob:)/i.test(normalized)) return normalized;
+  const cleanPath = normalized.startsWith("/") ? normalized : `/${normalized}`;
+  return `${BACKEND_URL}${cleanPath}`;
+};
+
 const API = axios.create({
-  // Use Vite env override when available, otherwise default to localhost:5000 (local dev)
-  // For production, uncomment or set VITE_API_URL to your deployed backend URL.
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
+  baseURL: API_BASE_URL,
 });
 
 // Attach token automatically

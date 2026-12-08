@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
-import API from '../services/api';
+import API, { BACKEND_URL, SOCKET_URL } from '../services/api';
 import { format } from 'date-fns';
 
 const Chat = () => {
@@ -19,20 +19,10 @@ const Chat = () => {
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
 
-  const SERVER_ORIGIN = (() => {
-    const baseURL = API?.defaults?.baseURL;
-    if (!baseURL) return window.location.origin.replace('5173', '5000');
-    try {
-      return new URL(baseURL).origin;
-    } catch {
-      return baseURL.replace(/\/api\/?$/, '');
-    }
-  })();
-
-  const baseURL = (API?.defaults?.baseURL || '').replace(/\/api\/?$/, '') || SERVER_ORIGIN;
+  const baseURL = BACKEND_URL;
 
   useEffect(() => {
-    const newSocket = io(SERVER_ORIGIN);
+    const newSocket = io(SOCKET_URL);
     setSocket(newSocket);
 
     newSocket.on('receive-message', (data) => {

@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const Employee = require("../models/Employee");
 const Organization = require("../models/Organization");
+const { getPrimaryFrontendUrl } = require("../config/env");
 
 // Create test organization if needed
 router.post("/create-test-org", async (req, res) => {
@@ -70,7 +71,7 @@ router.post("/create-test-employee", async (req, res) => {
       email: emp.email,
       name: emp.name,
       role: emp.role,
-      loginUrl: "http://localhost:3000/employee-login",
+      loginUrl: `${getPrimaryFrontendUrl()}/employee-login`,
       testPayload: {
         email: "testemployee@test.com",
         password: "testemppass123",
