@@ -1,250 +1,239 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useState, useEffect } from "react";
+import PublicHeader from "../components/PublicHeader";
+import PublicFooter from "../components/PublicFooter";
+
+const ROLE_WORKFLOWS = {
+  admin: {
+    label: "Admin Console",
+    summary: "Manage employees, open timed attendance windows, verify project deliverables, and run monthly payroll.",
+    rows: [
+      { module: "Employee Directory", action: "Create, update, deactivate profiles & departments", route: "/admin/employees" },
+      { module: "Attendance Window", action: "Open 60-second check-in window & inspect daily register", route: "/admin/qr-attendance" },
+      { module: "Tasks & Group Proof", action: "Assign individual tasks or review team leader proof", route: "/admin/team-progress" },
+      { module: "Leave & Payroll", action: "Set CL/SL/PL quotas and compute LWP-linked payslips", route: "/admin/payroll" },
+      { module: "Incident Reports", action: "Review confidential reports with severity & audit notes", route: "/admin/reports" },
+    ],
+  },
+  employee: {
+    label: "Employee Portal",
+    summary: "Check in with GPS coordinates, track assigned tasks, request leave, and download PDF payslips.",
+    rows: [
+      { module: "Daily Check-In", action: "Submit geolocation check-in & check-out during live window", route: "/employee/qr-attendance" },
+      { module: "Tasks & Projects", action: "Update task progress & submit group milestone proof", route: "/employee/groups" },
+      { module: "Leave Balances", action: "View CL/SL/PL quotas and submit leave requests", route: "/employee/leaves" },
+      { module: "Digital Payslips", action: "Inspect monthly earnings/deductions & export PDF", route: "/employee/payroll" },
+      { module: "Team Chat & Reports", action: "Message colleagues in real time or file confidential reports", route: "/employee/chat" },
+    ],
+  },
+};
+
+const CORE_CAPABILITIES = [
+  {
+    index: "01",
+    title: "Multi-Tenant Organization Directory",
+    detail: "Each organization operates inside an isolated workspace with role-scoped access for administrators and employees.",
+  },
+  {
+    index: "02",
+    title: "Time-Windowed GPS Attendance",
+    detail: "HR opens a synchronized attendance window while employee browsers record latitude, longitude, and device timestamps.",
+  },
+  {
+    index: "03",
+    title: "Leave Policies & Balance Tracking",
+    detail: "Configure organization-wide Casual, Sick, and Privilege leave totals with automatic balance adjustments on approval.",
+  },
+  {
+    index: "04",
+    title: "Attendance-Linked Payroll & PDFs",
+    detail: "Define Basic, HRA, allowances, tax percentage, and PF per employee, then calculate net pay against approved LWP days.",
+  },
+  {
+    index: "05",
+    title: "Task Workflows & Group Proof Review",
+    detail: "Track individual deliverables alongside group projects where team leaders submit proof for administrative review.",
+  },
+  {
+    index: "06",
+    title: "Team Messaging & Confidential Reporting",
+    detail: "Real-time Socket.IO chat rooms paired with a confidential incident reporting workflow supporting anonymous submissions.",
+  },
+];
 
 export default function Home() {
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 20);
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  const [activeRole, setActiveRole] = useState("admin");
+  const currentView = ROLE_WORKFLOWS[activeRole];
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* Premium Navbar */}
-      <nav className={`fixed w-full z-50 transition-all duration-300 ${
-        scrolled ? 'bg-white/95 backdrop-blur-md shadow-lg py-4' : 'bg-transparent py-6'
-      }`}>
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center space-x-2">
-              <div className="w-8 h-8 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-lg"></div>
-              <span className="text-xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
-                ZENITH HR
-              </span>
-            </div>
+    <div className="min-h-screen bg-[#F7F7F5] text-[#14191F]">
+      <PublicHeader />
 
-            <div className="hidden md:flex items-center space-x-8">
-  <Link 
-    to="/features" 
-    className="text-gray-600 hover:text-gray-900 text-sm font-medium transition"
-  >
-    Features
-  </Link>
-
-    <Link 
-      to="/solutions" 
-      className="text-gray-600 hover:text-gray-900 text-sm font-medium transition"
-    >
-      Solutions
-    </Link>
-
-    <Link 
-      to="/pricing" 
-      className="text-gray-600 hover:text-gray-900 text-sm font-medium transition"
-    >
-      Pricing
-    </Link>
-
-    <Link 
-      to="/resources" 
-      className="text-gray-600 hover:text-gray-900 text-sm font-medium transition"
-    >
-      Resources
-    </Link>
-    </div>
-            <div className="flex items-center space-x-4">
-              <Link
-                to="/admin-login"
-                className="px-5 py-2.5 text-sm font-medium text-gray-700 hover:text-gray-900 transition"
-              >
-                Sign in
-              </Link>
-
-              <Link
-                to="/register-org"
-                className="px-5 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-indigo-600 to-purple-600 rounded-lg hover:from-indigo-700 hover:to-purple-700 shadow-md hover:shadow-lg transition-all duration-200"
-              >
-                Get Started Free
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      {/* Hero Section with Abstract Background */}
-      <section className="relative pt-32 pb-20 px-6 overflow-hidden">
-        {/* Animated background elements */}
-        <div className="absolute inset-0 -z-10">
-          <div className="absolute top-20 left-10 w-72 h-72 bg-purple-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob"></div>
-          <div className="absolute top-40 right-10 w-72 h-72 bg-indigo-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-2000"></div>
-          <div className="absolute bottom-20 left-1/2 w-72 h-72 bg-pink-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-4000"></div>
-        </div>
-
-        <div className="max-w-7xl mx-auto">
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
-            {/* Left Column */}
-            <div>
-              <div className="inline-flex items-center px-4 py-2 bg-indigo-50 rounded-full text-sm font-medium text-indigo-700 mb-8">
-                <span className="w-2 h-2 bg-indigo-600 rounded-full mr-2"></span>
-                Trusted by 5000+ companies
-              </div>
-              
-              <h1 className="text-5xl lg:text-6xl font-bold text-gray-900 leading-tight">
-                Where HR Meets{' '}
-                <span className="bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
-                  Intelligence
-                </span>
+      <main>
+        {/* Asymmetric Hero & Interactive Workspace Index */}
+        <section className="border-b border-[#E2E3DE]">
+          <div className="mx-auto grid max-w-6xl gap-12 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:items-start lg:py-20">
+            <div className="min-w-0 lg:col-span-6">
+              <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#0F4C45]">
+                Human Resource Operations
+              </p>
+              <h1 className="font-heading mt-3 text-3xl font-semibold leading-tight tracking-tight text-[#14191F] sm:text-4xl lg:text-[2.65rem]">
+                Workforce records, attendance, and payroll in one structured system.
               </h1>
-              
-              <p className="mt-6 text-xl text-gray-600 leading-relaxed">
-                Transform your HR operations with AI-powered insights, automated workflows, and data-driven decision making. Built for modern teams.
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-[#4A5562]">
+                Zenith HR gives growing organizations an administrative console and an employee self-service portal built around real operational workflows—without scattered spreadsheets.
               </p>
 
-              {/* <div className="mt-10 flex flex-col sm:flex-row gap-4">
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <Link to="/register-org" className="z-btn z-btn-primary">
+                  Register Organization
+                </Link>
+                <Link to="/admin-login" className="z-btn z-btn-secondary">
+                  Admin Sign In
+                </Link>
                 <Link
-                  to="/register-org"
-                  className="px-8 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-semibold rounded-xl shadow-lg hover:from-indigo-700 hover:to-purple-700 transform hover:-translate-y-0.5 transition-all duration-200 text-center"
+                  to="/employee-login"
+                  className="px-2 py-2 text-sm font-medium text-[#0F4C45] hover:underline"
                 >
-                  Start 14-day free trial
-                </Link> */}
-                
-                {/* /* <button className="px-8 py-4 border border-gray-300 text-gray-700 font-semibold rounded-xl hover:border-gray-400 hover:bg-gray-50 transform hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center gap-2">
-                  <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M10 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
-                    <path fillRule="evenodd" d="M.664 10.59a1.651 1.651 0 010-1.186A10.004 10.004 0 0110 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0110 17c-4.257 0-7.893-2.66-9.336-6.41zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
-                  </svg>
-                  Watch Demo
-                </button> */}
-              {/* </div> */}
+                  Employee Portal →
+                </Link>
+              </div>
 
-              <div className="mt-10 flex flex-col sm:flex-row gap-4">
-  <Link
-    to="/register-org"
-    className="px-8 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-semibold rounded-xl shadow-lg hover:from-indigo-700 hover:to-purple-700 transform hover:-translate-y-0.5 transition-all duration-200 text-center"
-  >
-    Start 14-day free trial
-  </Link>
-
-  {/*
-  <button className="px-8 py-4 border border-gray-300 text-gray-700 font-semibold rounded-xl hover:border-gray-400 hover:bg-gray-50 transform hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center gap-2">
-    ...
-  </button>
-  */}
-</div>
-
-              <div className="mt-10 flex items-center gap-8 text-sm text-gray-500">
-                <div className="flex items-center gap-2">
-                  <svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                  No credit card required
+              <dl className="mt-10 grid grid-cols-3 gap-4 border-t border-[#E2E3DE] pt-6">
+                <div>
+                  <dt className="text-xs font-medium text-[#5D6775]">Architecture</dt>
+                  <dd className="mt-1 text-sm font-semibold text-[#14191F]">Multi-tenant</dd>
                 </div>
-                <div className="flex items-center gap-2">
-                  <svg className="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                  24/7 Support
+                <div>
+                  <dt className="text-xs font-medium text-[#5D6775]">Attendance</dt>
+                  <dd className="mt-1 text-sm font-semibold text-[#14191F]">GPS + 60s window</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-[#5D6775]">Payslips</dt>
+                  <dd className="mt-1 text-sm font-semibold text-[#14191F]">Client PDF export</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="min-w-0 lg:col-span-6">
+              <div className="z-panel overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E3DE] bg-[#F1F1EE] px-4 py-3">
+                  <span className="font-mono text-xs font-medium text-[#4A5562]">
+                    Workspace Architecture
+                  </span>
+                  <div className="inline-flex rounded-md border border-[#C9CBC4] bg-white p-0.5" role="tablist">
+                    {Object.entries(ROLE_WORKFLOWS).map(([key, item]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeRole === key}
+                        onClick={() => setActiveRole(key)}
+                        className={`rounded px-3 py-1 text-xs font-medium transition-colors ${
+                          activeRole === key
+                            ? "bg-[#0F4C45] text-white"
+                            : "text-[#4A5562] hover:text-[#14191F]"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="border-b border-[#ECECE8] px-4 py-3 text-sm text-[#4A5562]">
+                  {currentView.summary}
+                </div>
+
+                <div className="z-table-wrap">
+                  <table className="z-table">
+                    <thead>
+                      <tr>
+                        <th>Module</th>
+                        <th>Operational Capability</th>
+                        <th>Route</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {currentView.rows.map((row) => (
+                        <tr key={row.module}>
+                          <td className="font-medium text-[#14191F]">{row.module}</td>
+                          <td className="text-[#4A5562]">{row.action}</td>
+                          <td>
+                            <code className="rounded bg-[#F1F1EE] px-1.5 py-0.5 text-xs text-[#0F4C45]">
+                              {row.route}
+                            </code>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>
+          </div>
+        </section>
 
-            {/* Right Column - Dashboard Preview */}
-            <div className="relative">
-              <div className="relative bg-white rounded-2xl shadow-2xl p-6 border border-gray-100">
-                <div className="flex items-center gap-2 mb-6">
-                  <div className="w-3 h-3 bg-red-400 rounded-full"></div>
-                  <div className="w-3 h-3 bg-yellow-400 rounded-full"></div>
-                  <div className="w-3 h-3 bg-green-400 rounded-full"></div>
-                  <span className="ml-2 text-sm text-gray-400">Dashboard Preview</span>
-                </div>
-                
-                {/* Mock Dashboard Grid */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-gradient-to-br from-indigo-50 to-purple-50 p-4 rounded-xl">
-                    <div className="text-xs text-gray-500 mb-1">Total Employees</div>
-                    <div className="text-2xl font-bold text-gray-900">247</div>
-                    <div className="text-xs text-green-600 mt-2">↑ 12% this month</div>
-                  </div>
-                  <div className="bg-gradient-to-br from-blue-50 to-cyan-50 p-4 rounded-xl">
-                    <div className="text-xs text-gray-500 mb-1">Active Tasks</div>
-                    <div className="text-2xl font-bold text-gray-900">1,432</div>
-                    <div className="text-xs text-green-600 mt-2">87% completed</div>
-                  </div>
-                  <div className="bg-gradient-to-br from-amber-50 to-orange-50 p-4 rounded-xl">
-                    <div className="text-xs text-gray-500 mb-1">Attendance</div>
-                    <div className="text-2xl font-bold text-gray-900">96%</div>
-                    <div className="text-xs text-green-600 mt-2">↑ 3% vs last week</div>
-                  </div>
-                  <div className="bg-gradient-to-br from-emerald-50 to-teal-50 p-4 rounded-xl">
-                    <div className="text-xs text-gray-500 mb-1">Open Positions</div>
-                    <div className="text-2xl font-bold text-gray-900">12</div>
-                    <div className="text-xs text-amber-600 mt-2">4 urgent</div>
-                  </div>
-                </div>
+        {/* Structured Capability Index */}
+        <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-16">
+          <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <h2 className="font-heading text-2xl font-semibold text-[#14191F]">
+                Built around core HR operations
+              </h2>
+              <p className="mt-1 text-sm text-[#4A5562]">
+                Six integrated modules backed by role-based access control and organization-level isolation.
+              </p>
+            </div>
+            <Link to="/features" className="text-sm font-medium text-[#0F4C45] hover:underline">
+              Explore all capabilities →
+            </Link>
+          </div>
 
-                {/* Chart Mockup */}
-                <div className="mt-6">
-                  <div className="flex justify-between items-center mb-3">
-                    <span className="text-sm font-medium text-gray-700">Employee Growth</span>
-                    <span className="text-xs text-gray-500">Last 6 months</span>
-                  </div>
-                  <div className="flex items-end gap-2 h-24">
-                    <div className="flex-1 bg-indigo-100 rounded-t-lg h-16 hover:bg-indigo-200 transition"></div>
-                    <div className="flex-1 bg-indigo-200 rounded-t-lg h-20 hover:bg-indigo-300 transition"></div>
-                    <div className="flex-1 bg-indigo-300 rounded-t-lg h-24 hover:bg-indigo-400 transition"></div>
-                    <div className="flex-1 bg-indigo-400 rounded-t-lg h-20 hover:bg-indigo-500 transition"></div>
-                    <div className="flex-1 bg-indigo-500 rounded-t-lg h-28 hover:bg-indigo-600 transition"></div>
-                    <div className="flex-1 bg-indigo-600 rounded-t-lg h-32 hover:bg-indigo-700 transition"></div>
-                  </div>
-                </div>
+          <div className="grid border-t border-l border-[#E2E3DE] bg-white md:grid-cols-2 lg:grid-cols-3">
+            {CORE_CAPABILITIES.map((cap) => (
+              <div
+                key={cap.index}
+                className="border-r border-b border-[#E2E3DE] p-6"
+              >
+                <span className="font-mono text-xs font-medium text-[#0F4C45]">
+                  {cap.index}
+                </span>
+                <h3 className="font-heading mt-2 text-base font-semibold text-[#14191F]">
+                  {cap.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#4A5562]">
+                  {cap.detail}
+                </p>
               </div>
+            ))}
+          </div>
+        </section>
 
-              {/* Decorative elements */}
-              <div className="absolute -top-4 -right-4 w-24 h-24 bg-indigo-600 rounded-full opacity-10 blur-2xl"></div>
-              <div className="absolute -bottom-4 -left-4 w-32 h-32 bg-purple-600 rounded-full opacity-10 blur-2xl"></div>
+        {/* Bottom Workspace Entry Bar */}
+        <section className="border-t border-[#E2E3DE] bg-[#F1F1EE]">
+          <div className="mx-auto flex max-w-6xl flex-col justify-between gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center">
+            <div>
+              <h2 className="font-heading text-xl font-semibold text-[#14191F]">
+                Ready to set up your organization workspace?
+              </h2>
+              <p className="mt-1 text-sm text-[#4A5562]">
+                Create an organization admin account in three steps or sign into an existing workspace.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Link to="/register-org" className="z-btn z-btn-primary">
+                Register Organization
+              </Link>
+              <Link to="/admin-login" className="z-btn z-btn-secondary">
+                Sign In
+              </Link>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
-      {/* Trusted Companies */}
-      <div className="bg-gray-50 py-12 mt-20">
-        <div className="max-w-7xl mx-auto px-6">
-          <p className="text-center text-sm font-medium text-gray-500 uppercase tracking-wider mb-8">
-            Trusted by innovative companies worldwide
-          </p>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-8 items-center justify-items-center opacity-50">
-            <div className="text-gray-400 font-bold text-xl">COMPANY</div>
-            <div className="text-gray-400 font-bold text-xl">ENTERPRISE</div>
-            <div className="text-gray-400 font-bold text-xl">STARTUP</div>
-            <div className="text-gray-400 font-bold text-xl">TECH CORP</div>
-            <div className="text-gray-400 font-bold text-xl">INNOVATE</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Add custom animations */}
-      <style>{`
-        @keyframes blob {
-          0% { transform: translate(0px, 0px) scale(1); }
-          33% { transform: translate(30px, -50px) scale(1.1); }
-          66% { transform: translate(-20px, 20px) scale(0.9); }
-          100% { transform: translate(0px, 0px) scale(1); }
-        }
-        .animate-blob {
-          animation: blob 7s infinite;
-        }
-        .animation-delay-2000 {
-          animation-delay: 2s;
-        }
-        .animation-delay-4000 {
-          animation-delay: 4s;
-        }
-      `}</style>
+      <PublicFooter />
     </div>
   );
 }

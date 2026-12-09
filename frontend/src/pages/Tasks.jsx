@@ -1,6 +1,7 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
-import API from "../services/api";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import API from "../services/api";
+import PageHeader from "../components/PageHeader";
 
 function Tasks() {
   const [tasks, setTasks] = useState([]);
@@ -10,17 +11,15 @@ function Tasks() {
   const [deleteLoading, setDeleteLoading] = useState(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState(null);
-
-  // New states for enhanced features
   const [selectedTask, setSelectedTask] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedTasks, setSelectedTasks] = useState([]);
-  const [selectAll, setSelectAll] = useState(false);
-  const [sortConfig, setSortConfig] = useState({ key: 'dueDate', direction: 'asc' });
+  const [sortConfig, setSortConfig] = useState({ key: "deadline", direction: "asc" });
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(10);
-  const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
+  const itemsPerPage = 10;
+  const [toast, setToast] = useState({ show: false, message: "", type: "success" });
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
+  const searchInputRef = useRef(null);
 
   const navigate = useNavigate();
 
@@ -28,17 +27,34 @@ function Tasks() {
     fetchTasks();
   }, []);
 
-  // Toast notification helper
-  const showToast = (message, type = 'success') => {
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        if (showDetailsModal) setShowDetailsModal(false);
+        else if (showDeleteModal) {
+          setShowDeleteModal(false);
+          setTaskToDelete(null);
+        } else if (showBulkDeleteModal) setShowBulkDeleteModal(false);
+        else if (selectedTasks.length > 0) setSelectedTasks([]);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showDetailsModal, showDeleteModal, showBulkDeleteModal, selectedTasks.length]);
+
+  const showToast = (message, type = "success") => {
     setToast({ show: true, message, type });
-    setTimeout(() => setToast({ show: false, message: '', type: 'success' }), 3000);
+    setTimeout(() => setToast({ show: false, message: "", type: "success" }), 3000);
   };
 
   const fetchTasks = async () => {
     try {
       setLoading(true);
       const res = await API.get("/tasks");
-      setTasks(res.data);
+      setTasks(Array.isArray(res.data) ? res.data : []);
     } catch (error) {
       console.error("Error fetching tasks:", error);
       showToast("Failed to fetch tasks", "error");
@@ -49,1144 +65,977 @@ function Tasks() {
 
   const handleStatusChange = async (taskId, newStatus) => {
     try {
-      await API.patch(`/tasks/${taskId}`, { status: newStatus });
-      setTasks(tasks.map(task =>
-        task._id === taskId ? { ...task, status: newStatus } : task
-      ));
-      showToast("Task status updated successfully");
+      await API.put(`/tasks/${taskId}/status`, { status: newStatus });
+      setTasks((prev) =>
+        prev.map((task) =>
+          task._id === taskId ? { ...task, status: newStatus } : task
+        )
+      );
+      setSelectedTask((prev) =>
+        prev && prev._id === taskId ? { ...prev, status: newStatus } : prev
+      );
+      showToast("Task status updated");
     } catch (error) {
       console.error("Error updating task status:", error);
-      showToast("Failed to update task status", "error");
+      showToast(
+        error.response?.data?.error || error.response?.data?.message || "Failed to update task status",
+        "error"
+      );
     }
   };
 
-  // Sorting function
   const handleSort = (key) => {
-    setSortConfig({
+    setSortConfig((prev) => ({
       key,
-      direction: sortConfig.key === key && sortConfig.direction === 'asc' ? 'desc' : 'asc'
-    });
+      direction: prev.key === key && prev.direction === "asc" ? "desc" : "asc",
+    }));
   };
 
-  // Filter and search logic
-  const filteredTasks = useMemo(() => {
-    return tasks.filter(task => {
-      const matchesStatus = filter === "All" || task.status === filter;
-      const matchesSearch =
-        task.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        task.assignedTo?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        task.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        task.assignedTo?.email?.toLowerCase().includes(searchTerm.toLowerCase());
+  const isTaskOverdue = (task) => {
+    if (task.status === "Overdue") return true;
+    const due = task.deadline || task.dueDate;
+    return Boolean(due && new Date(due) < new Date() && task.status !== "Completed");
+  };
 
+  const filteredTasks = useMemo(() => {
+    return tasks.filter((task) => {
+      let matchesStatus = filter === "All";
+      if (filter === "Pending") {
+        matchesStatus =
+          task.status === "Pending" ||
+          task.status === "Assigned" ||
+          task.status === "In Pending";
+      } else if (filter === "Overdue") {
+        matchesStatus = isTaskOverdue(task);
+      } else if (filter !== "All") {
+        matchesStatus = task.status === filter;
+      }
+
+      const q = searchTerm.toLowerCase();
+      const matchesSearch =
+        !q ||
+        task.title?.toLowerCase().includes(q) ||
+        task.assignedTo?.name?.toLowerCase().includes(q) ||
+        task.description?.toLowerCase().includes(q) ||
+        task.assignedTo?.email?.toLowerCase().includes(q);
       return matchesStatus && matchesSearch;
     });
   }, [tasks, filter, searchTerm]);
 
-  // Sorting logic
   const sortedTasks = useMemo(() => {
-    const sortableTasks = [...filteredTasks];
-    if (sortConfig.key) {
-      sortableTasks.sort((a, b) => {
-        let aValue = a[sortConfig.key];
-        let bValue = b[sortConfig.key];
-
-        // Handle nested objects
-        if (sortConfig.key === 'assignedTo') {
-          aValue = a.assignedTo?.name || '';
-          bValue = b.assignedTo?.name || '';
-        }
-
-        // Handle dates
-        if (sortConfig.key === 'dueDate') {
-          aValue = a.dueDate ? new Date(a.dueDate) : new Date(0);
-          bValue = b.dueDate ? new Date(b.dueDate) : new Date(0);
-        }
-
-        if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
-        if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
-        return 0;
-      });
-    }
-    return sortableTasks;
+    const copy = [...filteredTasks];
+    copy.sort((a, b) => {
+      let aVal = a[sortConfig.key] || "";
+      let bVal = b[sortConfig.key] || "";
+      if (sortConfig.key === "assignedTo") {
+        aVal = (a.assignedTo?.name || "").toLowerCase();
+        bVal = (b.assignedTo?.name || "").toLowerCase();
+      } else if (sortConfig.key === "deadline") {
+        aVal = a.deadline || a.dueDate ? new Date(a.deadline || a.dueDate).getTime() : 0;
+        bVal = b.deadline || b.dueDate ? new Date(b.deadline || b.dueDate).getTime() : 0;
+      } else if (typeof aVal === "string") {
+        aVal = aVal.toLowerCase();
+        bVal = String(bVal).toLowerCase();
+      }
+      if (aVal < bVal) return sortConfig.direction === "asc" ? -1 : 1;
+      if (aVal > bVal) return sortConfig.direction === "asc" ? 1 : -1;
+      return 0;
+    });
+    return copy;
   }, [filteredTasks, sortConfig]);
 
-  // Pagination
+  const totalPages = Math.max(1, Math.ceil(sortedTasks.length / itemsPerPage));
+  const indexOfFirstItem = (currentPage - 1) * itemsPerPage;
   const indexOfLastItem = currentPage * itemsPerPage;
-  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const currentItems = sortedTasks.slice(indexOfFirstItem, indexOfLastItem);
-  const totalPages = Math.ceil(sortedTasks.length / itemsPerPage);
+  const allCurrentSelected =
+    currentItems.length > 0 && currentItems.every((t) => selectedTasks.includes(t._id));
 
-  // Handle page change
   const handlePageChange = (pageNumber) => {
     setCurrentPage(pageNumber);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Select all functionality
   const handleSelectAll = () => {
-    if (selectAll) {
-      setSelectedTasks([]);
+    if (allCurrentSelected) {
+      setSelectedTasks((prev) =>
+        prev.filter((id) => !currentItems.some((item) => item._id === id))
+      );
     } else {
-      setSelectedTasks(currentItems.map(task => task._id));
+      const next = new Set([...selectedTasks, ...currentItems.map((t) => t._id)]);
+      setSelectedTasks([...next]);
     }
-    setSelectAll(!selectAll);
   };
 
-  // Handle single task selection
   const handleSelectTask = (taskId) => {
-    setSelectedTasks(prev => {
-      const newSelected = prev.includes(taskId)
-        ? prev.filter(id => id !== taskId)
-        : [...prev, taskId];
-
-      setSelectAll(newSelected.length === currentItems.length && currentItems.length > 0);
-      return newSelected;
-    });
+    setSelectedTasks((prev) =>
+      prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]
+    );
   };
 
-  // Bulk delete
   const handleBulkDelete = async () => {
     try {
-      setDeleteLoading('bulk');
-      await Promise.all(selectedTasks.map(taskId => API.delete(`/tasks/${taskId}`)));
-
-      setTasks(tasks.filter(task => !selectedTasks.includes(task._id)));
-      showToast(`Successfully deleted ${selectedTasks.length} tasks`);
-
+      setDeleteLoading("bulk");
+      await Promise.all(selectedTasks.map((taskId) => API.delete(`/tasks/${taskId}`)));
+      const deletedCount = selectedTasks.length;
+      setTasks((prev) => prev.filter((t) => !selectedTasks.includes(t._id)));
+      showToast(`Deleted ${deletedCount} task${deletedCount !== 1 ? "s" : ""}`);
       setSelectedTasks([]);
-      setSelectAll(false);
       setShowBulkDeleteModal(false);
     } catch (error) {
       console.error("Error deleting tasks:", error);
-      showToast("Failed to delete some tasks", "error");
+      showToast("Failed to delete selected tasks", "error");
     } finally {
       setDeleteLoading(null);
     }
   };
 
-  // Export to CSV
-  const exportToCSV = () => {
-    try {
-      const headers = ['Title', 'Description', 'Status', 'Assigned To', 'Email', 'Due Date', 'Created At'];
-      const csvData = sortedTasks.map(task => [
-        task.title,
-        task.description || '',
-        task.status,
-        task.assignedTo?.name || 'Unassigned',
-        task.assignedTo?.email || '',
-        task.dueDate ? new Date(task.dueDate).toLocaleDateString() : '',
-        task.createdAt ? new Date(task.createdAt).toLocaleDateString() : ''
-      ]);
-
-      const csvContent = [headers, ...csvData]
-        .map(row => row.map(cell => `"${cell}"`).join(','))
-        .join('\n');
-
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-
-      link.setAttribute('href', url);
-      link.setAttribute('download', `tasks_export_${new Date().toISOString().split('T')[0]}.csv`);
-      link.style.visibility = 'hidden';
-
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      showToast('Tasks exported successfully');
-    } catch (error) {
-      console.error("Error exporting tasks:", error);
-      showToast('Failed to export tasks', 'error');
-    }
-  };
-
-  // Open delete confirmation modal
   const openDeleteModal = (task) => {
     setTaskToDelete(task);
     setShowDeleteModal(true);
   };
 
-  // Handle single delete
   const handleDelete = async () => {
     if (!taskToDelete) return;
-
-    setDeleteLoading(taskToDelete._id);
-
     try {
+      setDeleteLoading(taskToDelete._id);
       await API.delete(`/tasks/${taskToDelete._id}`);
-
-      setTasks(tasks.filter(task => task._id !== taskToDelete._id));
-      showToast(`Task "${taskToDelete.title}" deleted successfully!`);
-
+      setTasks((prev) => prev.filter((t) => t._id !== taskToDelete._id));
+      setSelectedTasks((prev) => prev.filter((id) => id !== taskToDelete._id));
+      showToast(`Deleted "${taskToDelete.title}"`);
       setShowDeleteModal(false);
       setTaskToDelete(null);
     } catch (error) {
       console.error("Error deleting task:", error);
-
-      let errorMessage = "Failed to delete task";
-      if (error.response) {
-        errorMessage = error.response.data?.message || `Server error: ${error.response.status}`;
-      } else if (error.request) {
-        errorMessage = "No response from server. Please check your connection.";
-      } else {
-        errorMessage = error.message;
-      }
-
-      showToast(errorMessage, "error");
+      showToast(error.response?.data?.message || "Failed to delete task", "error");
     } finally {
       setDeleteLoading(null);
     }
   };
 
-  const statusColors = {
-    "Assigned": "bg-amber-50 text-amber-700 border-amber-200",
-    "Pending": "bg-amber-50 text-amber-700 border-amber-200", // Fallback for old data
-    "In Progress": "bg-blue-50 text-blue-700 border-blue-200",
-    "Completed": "bg-emerald-50 text-emerald-700 border-emerald-200",
-    "Overdue": "bg-rose-50 text-rose-700 border-rose-200"
+  const exportToCSV = () => {
+    try {
+      const headers = [
+        "Title",
+        "Description",
+        "Status",
+        "Assigned To",
+        "Email",
+        "Due Date",
+        "Created At",
+      ];
+      const rows = sortedTasks.map((t) => [
+        t.title || "",
+        t.description || "",
+        t.status || "",
+        t.assignedTo?.name || "Unassigned",
+        t.assignedTo?.email || "",
+        t.deadline || t.dueDate ? new Date(t.deadline || t.dueDate).toLocaleDateString() : "",
+        t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "",
+      ]);
+      const csv = [headers, ...rows]
+        .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
+        .join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `tasks_export_${new Date().toISOString().split("T")[0]}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast("Tasks exported to CSV");
+    } catch (error) {
+      console.error("Error exporting tasks:", error);
+      showToast("Failed to export tasks", "error");
+    }
   };
 
-  // Calculate statistics
+  const statusBadgeClass = (status) => {
+    if (status === "Completed") return "z-badge z-badge-success";
+    if (status === "In Progress") return "z-badge z-badge-info";
+    if (status === "Overdue") return "z-badge z-badge-danger";
+    return "z-badge z-badge-warning";
+  };
+
+  const priorityBadgeClass = (priority) => {
+    const p = String(priority || "").toLowerCase();
+    if (p === "urgent" || p === "high") return "z-badge z-badge-danger";
+    if (p === "medium") return "z-badge z-badge-warning";
+    return "z-badge z-badge-success";
+  };
+
   const totalTasks = tasks.length;
-  const completedTasks = tasks.filter(t => t.status === 'Completed').length;
-  const pendingTasks = tasks.filter(t => t.status === 'Assigned' || t.status === 'Pending' || t.status === 'In Pending').length;
-  const overdueTasks = tasks.filter(t => t.status === 'Overdue').length;
-  const inProgressTasks = tasks.filter(t => t.status === 'In Progress' || t.status === 'in_progress').length;
+  const completedCount = tasks.filter((t) => t.status === "Completed").length;
+  const inProgressCount = tasks.filter(
+    (t) => t.status === "In Progress" || t.status === "in_progress"
+  ).length;
+  const pendingCount = tasks.filter(
+    (t) => t.status === "Assigned" || t.status === "Pending" || t.status === "In Pending"
+  ).length;
+  const overdueCount = tasks.filter((t) => isTaskOverdue(t)).length;
+  const completionRate =
+    totalTasks > 0 ? Math.round((completedCount / totalTasks) * 100) : 0;
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/30 flex items-center justify-center">
+      <div className="flex min-h-[50vh] items-center justify-center">
         <div className="text-center">
-          <div className="relative">
-            <div className="w-20 h-20 border-4 border-indigo-100 border-t-indigo-500 rounded-full animate-spin"></div>
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-10 h-10 bg-indigo-50 rounded-full animate-pulse"></div>
-            </div>
-          </div>
-          <p className="mt-6 text-slate-600 font-medium">Loading tasks...</p>
-          <p className="text-sm text-slate-400 mt-2">Please wait</p>
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#E2E3DE] border-t-[#0F4C45]" />
+          <p className="mt-3 text-sm text-[#4A5562]">Loading tasks...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/30 p-6 lg:p-8">
-      {/* Toast Notification */}
+    <div>
       {toast.show && (
-        <div className={`fixed bottom-4 right-4 z-50 px-6 py-3 rounded-lg shadow-lg animate-slide-up ${toast.type === 'success' ? 'bg-green-500' : 'bg-red-500'
-          } text-white`}>
-          <div className="flex items-center space-x-2">
-            {toast.type === 'success' ? (
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            ) : (
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
+        <div
+          role="status"
+          className={`fixed bottom-4 right-4 z-50 rounded-md border px-4 py-2.5 text-sm font-medium shadow-md ${
+            toast.type === "error"
+              ? "border-[#F8C4C4] bg-[#FEF2F2] text-[#991B1B]"
+              : "border-[#B4DFCA] bg-[#ECF7F1] text-[#0F5E3C]"
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
+
+      <PageHeader
+        eyebrow="Operations"
+        title="Task Management"
+        description="Assign deliverables, track deadlines, filter status queues, and export CSV records."
+        actions={
+          <>
+            {selectedTasks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowBulkDeleteModal(true)}
+                className="z-btn z-btn-danger z-btn-sm"
+              >
+                Delete Selected ({selectedTasks.length})
+              </button>
             )}
-            <span>{toast.message}</span>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {showDeleteModal && taskToDelete && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
-            {/* Modal content remains the same */}
-            <div className="bg-gradient-to-r from-rose-50 to-red-50 px-6 py-4 border-b border-rose-100">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-rose-100 rounded-xl flex items-center justify-center">
-                  <svg className="w-5 h-5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900">Delete Task</h3>
-                  <p className="text-sm text-gray-600">This action cannot be undone</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-6">
-              <p className="text-gray-700 mb-4">
-                Are you sure you want to delete the task:
-              </p>
-              <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 mb-4">
-                <p className="font-medium text-gray-900">{taskToDelete.title}</p>
-                {taskToDelete.description && (
-                  <p className="text-sm text-gray-600 mt-1">{taskToDelete.description}</p>
-                )}
-                <div className="flex items-center space-x-4 mt-3 text-xs text-gray-500">
-                  <span>Assigned to: {taskToDelete.assignedTo?.name || 'Unassigned'}</span>
-                  <span>Status: {taskToDelete.status}</span>
-                </div>
-              </div>
-              <p className="text-sm text-rose-600">
-                ⚠️ This will permanently delete this task and all associated data.
-              </p>
-            </div>
-
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end space-x-3">
-              <button
-                onClick={() => {
-                  setShowDeleteModal(false);
-                  setTaskToDelete(null);
-                }}
-                className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-gray-700 
-                         hover:bg-gray-50 transition-colors text-sm font-medium"
-                disabled={deleteLoading === taskToDelete._id}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleteLoading === taskToDelete._id}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg 
-                         transition-colors text-sm font-medium flex items-center space-x-2
-                         disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {deleteLoading === taskToDelete._id ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                    <span>Deleting...</span>
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                    <span>Delete Task</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Bulk Delete Confirmation Modal */}
-      {showBulkDeleteModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
-            <div className="bg-gradient-to-r from-rose-50 to-red-50 px-6 py-4 border-b border-rose-100">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-rose-100 rounded-xl flex items-center justify-center">
-                  <svg className="w-5 h-5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900">Delete Multiple Tasks</h3>
-                  <p className="text-sm text-gray-600">This action cannot be undone</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-6">
-              <p className="text-gray-700 mb-4">
-                Are you sure you want to delete <span className="font-semibold">{selectedTasks.length}</span> selected tasks?
-              </p>
-              <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 mb-4 max-h-60 overflow-y-auto">
-                {tasks.filter(task => selectedTasks.includes(task._id)).map(task => (
-                  <div key={task._id} className="py-2 border-b last:border-0 border-gray-200">
-                    <p className="font-medium text-gray-900">{task.title}</p>
-                    <p className="text-xs text-gray-500">Assigned to: {task.assignedTo?.name || 'Unassigned'}</p>
-                  </div>
-                ))}
-              </div>
-              <p className="text-sm text-rose-600">
-                ⚠️ This will permanently delete all selected tasks and their associated data.
-              </p>
-            </div>
-
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end space-x-3">
-              <button
-                onClick={() => setShowBulkDeleteModal(false)}
-                className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-gray-700 
-                         hover:bg-gray-50 transition-colors text-sm font-medium"
-                disabled={deleteLoading === 'bulk'}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBulkDelete}
-                disabled={deleteLoading === 'bulk'}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg 
-                         transition-colors text-sm font-medium flex items-center space-x-2
-                         disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {deleteLoading === 'bulk' ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                    <span>Deleting...</span>
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                    <span>Delete {selectedTasks.length} Tasks</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Task Details Modal */}
-      {showDetailsModal && selectedTask && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="bg-gradient-to-r from-indigo-50 to-purple-50 px-6 py-4 border-b border-indigo-100 sticky top-0">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <div className="w-10 h-10 bg-indigo-100 rounded-xl flex items-center justify-center">
-                    <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                    </svg>
-                  </div>
-                  <h3 className="text-xl font-semibold text-gray-900">Task Details</h3>
-                </div>
-                <button
-                  onClick={() => setShowDetailsModal(false)}
-                  className="p-2 hover:bg-white/50 rounded-lg transition-colors"
-                >
-                  <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <div className="p-6 space-y-6">
-              {/* Task Title */}
-              <div>
-                <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Title</label>
-                <p className="mt-1 text-lg font-medium text-gray-900">{selectedTask.title}</p>
-              </div>
-
-              {/* Description */}
-              {selectedTask.description && (
-                <div>
-                  <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Description</label>
-                  <p className="mt-1 text-gray-700 whitespace-pre-wrap">{selectedTask.description}</p>
-                </div>
-              )}
-
-              {/* Status and Priority */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Status</label>
-                  <div className="mt-2">
-                    <span className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${statusColors[selectedTask.status] || 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                      {selectedTask.status}
-                    </span>
-                  </div>
-                </div>
-                {selectedTask.priority && (
-                  <div>
-                    <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Priority</label>
-                    <div className="mt-2">
-                      <span className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${selectedTask.priority === 'High' ? 'bg-rose-50 text-rose-700 border-rose-200' :
-                          selectedTask.priority === 'Medium' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                            'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        }`}>
-                        {selectedTask.priority}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Assignment Details */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Assigned To</label>
-                  <div className="mt-2 flex items-center space-x-2">
-                    <div className="h-8 w-8 rounded-full bg-gradient-to-r from-indigo-500 to-purple-500 
-                                  flex items-center justify-center text-white font-medium text-sm">
-                      {selectedTask.assignedTo?.name?.charAt(0).toUpperCase() || '?'}
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-gray-900">{selectedTask.assignedTo?.name || 'Unassigned'}</p>
-                      <p className="text-xs text-gray-500">{selectedTask.assignedTo?.email || 'No email'}</p>
-                    </div>
-                  </div>
-                </div>
-                {selectedTask.assignedBy && (
-                  <div>
-                    <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Assigned By</label>
-                    <p className="mt-2 text-sm text-gray-900">{selectedTask.assignedBy.name}</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Dates */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Due Date</label>
-                  <p className="mt-2 text-sm text-gray-900">
-                    {selectedTask.dueDate ? new Date(selectedTask.dueDate).toLocaleDateString('en-US', {
-                      weekday: 'long',
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric'
-                    }) : '—'}
-                  </p>
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</label>
-                  <p className="mt-2 text-sm text-gray-900">
-                    {selectedTask.createdAt ? new Date(selectedTask.createdAt).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric'
-                    }) : '—'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Additional Metadata */}
-              {selectedTask.category && (
-                <div>
-                  <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Category</label>
-                  <p className="mt-1 text-sm text-gray-900">{selectedTask.category}</p>
-                </div>
-              )}
-
-              {/* Attachments (if any) */}
-              {selectedTask.attachments && selectedTask.attachments.length > 0 && (
-                <div>
-                  <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Attachments</label>
-                  <div className="mt-2 space-y-2">
-                    {selectedTask.attachments.map((attachment, index) => (
-                      <div key={index} className="flex items-center space-x-2 p-2 bg-gray-50 rounded-lg">
-                        <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                            d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-                        </svg>
-                        <span className="text-sm text-gray-600">{attachment.name}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Comments/Notes */}
-              {selectedTask.notes && selectedTask.notes.length > 0 && (
-                <div>
-                  <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Notes</label>
-                  <div className="mt-2 space-y-2">
-                    {selectedTask.notes.map((note, index) => (
-                      <div key={index} className="p-3 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-700">{note.content}</p>
-                        <p className="text-xs text-gray-500 mt-1">
-                          By {note.author?.name || 'Unknown'} • {new Date(note.createdAt).toLocaleString()}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end space-x-3 sticky bottom-0">
-              <button
-                onClick={() => setShowDetailsModal(false)}
-                className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-gray-700 
-                         hover:bg-gray-50 transition-colors text-sm font-medium"
-              >
-                Close
-              </button>
-              <button
-                onClick={() => {
-                  setShowDetailsModal(false);
-                  navigate(`/admin/edit-task/${selectedTask._id}`);
-                }}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg 
-                         transition-colors text-sm font-medium flex items-center space-x-2"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-                <span>Edit Task</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="max-w-7xl mx-auto">
-        {/* Header Section */}
-        <div className="mb-8">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div>
-              <div className="flex items-center space-x-3">
-                <h1 className="text-3xl lg:text-4xl font-light text-slate-800 tracking-tight">
-                  Task
-                </h1>
-                <span className="text-3xl lg:text-4xl font-medium bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
-                  Management
-                </span>
-              </div>
-              <p className="text-slate-500 mt-3">
-                Monitor and manage all tasks across your organization
-              </p>
-            </div>
-
-            <div className="flex items-center space-x-3">
-              {selectedTasks.length > 0 && (
-                <button
-                  onClick={() => setShowBulkDeleteModal(true)}
-                  className="bg-rose-600 text-white px-6 py-3 rounded-xl 
-                           hover:bg-rose-700 transition-all duration-300 
-                           hover:shadow-lg flex items-center space-x-2 font-medium
-                           shadow-sm shadow-rose-600/20"
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                  <span>Delete Selected ({selectedTasks.length})</span>
-                </button>
-              )}
-
-              <button
-                onClick={exportToCSV}
-                className="bg-emerald-600 text-white px-6 py-3 rounded-xl 
-                         hover:bg-emerald-700 transition-all duration-300 
-                         hover:shadow-lg flex items-center space-x-2 font-medium
-                         shadow-sm shadow-emerald-600/20"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                    d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                <span>Export CSV</span>
-              </button>
-
-              <button
-                onClick={() => navigate("/admin/assign-task")}
-                className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-6 py-3 rounded-xl 
-                         hover:from-indigo-700 hover:to-purple-700 transition-all duration-300 
-                         hover:shadow-lg flex items-center space-x-2 font-medium whitespace-nowrap
-                         shadow-sm shadow-indigo-600/20"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-                <span>Assign New Task</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Statistics Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-6 mt-8">
-            <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-100 p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">Total Tasks</p>
-                  <p className="text-3xl font-bold text-slate-800 mt-2">{totalTasks}</p>
-                </div>
-                <div className="bg-indigo-100 p-3 rounded-xl">
-                  <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                  </svg>
-                </div>
-              </div>
-              <div className="mt-4 pt-4 border-t border-slate-100">
-                <span className="text-xs text-slate-400">All tasks in system</span>
-              </div>
-            </div>
-
-            <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-100 p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">Completed</p>
-                  <p className="text-3xl font-bold text-emerald-600 mt-2">{completedTasks}</p>
-                </div>
-                <div className="bg-emerald-100 p-3 rounded-xl">
-                  <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-              </div>
-              <div className="mt-4 pt-4 border-t border-slate-100">
-                <span className="text-xs text-slate-400">{Math.round((completedTasks / totalTasks) * 100) || 0}% completion rate</span>
-              </div>
-            </div>
-
-            <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-100 p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">In Progress</p>
-                  <p className="text-3xl font-bold text-blue-600 mt-2">{inProgressTasks}</p>
-                </div>
-                <div className="bg-blue-100 p-3 rounded-xl">
-                  <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-              </div>
-              <div className="mt-4 pt-4 border-t border-slate-100">
-                <span className="text-xs text-slate-400">Active tasks</span>
-              </div>
-            </div>
-
-            <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-100 p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">Pending</p>
-                  <p className="text-3xl font-bold text-amber-600 mt-2">{pendingTasks}</p>
-                </div>
-                <div className="bg-amber-100 p-3 rounded-xl">
-                  <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-              </div>
-              <div className="mt-4 pt-4 border-t border-slate-100">
-                <span className="text-xs text-slate-400">Not started</span>
-              </div>
-            </div>
-
-            <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-100 p-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">Overdue</p>
-                  <p className="text-3xl font-bold text-rose-600 mt-2">{overdueTasks}</p>
-                </div>
-                <div className="bg-rose-100 p-3 rounded-xl">
-                  <svg className="w-5 h-5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-              </div>
-              <div className="mt-4 pt-4 border-t border-slate-100">
-                <span className="text-xs text-slate-400">Requires attention</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Search and Filter Section */}
-        <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-100 p-6 mb-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="relative md:col-span-2">
-              <svg className="w-5 h-5 text-slate-400 absolute left-3 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              <input
-                type="text"
-                placeholder="Search tasks by title, employee, or description..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl 
-                         focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 
-                         transition-all text-slate-700 placeholder:text-slate-400"
-                aria-label="Search tasks"
-              />
-            </div>
-
-            <div className="relative">
-              <svg className="w-5 h-5 text-slate-400 absolute left-3 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-              </svg>
-              <select
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                className="w-full pl-10 pr-10 py-3 bg-slate-50 border border-slate-200 rounded-xl 
-                         focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 
-                         transition-all appearance-none text-slate-700"
-                aria-label="Filter by status"
-              >
-                <option value="All">All Status</option>
-                <option value="Assigned">Pending</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Completed">Completed</option>
-                <option value="Overdue">Overdue</option>
-              </select>
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
-                <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </div>
-            </div>
-
+            <button type="button" onClick={exportToCSV} className="z-btn z-btn-secondary z-btn-sm">
+              Export CSV
+            </button>
             <button
+              type="button"
+              onClick={() => navigate("/admin/assign-task")}
+              className="z-btn z-btn-primary z-btn-sm"
+            >
+              + Assign Task
+            </button>
+          </>
+        }
+      />
+
+      {/* Summary Strip */}
+      <div className="z-panel mb-6 grid grid-cols-2 divide-y divide-[#E2E3DE] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+        <div className="flex flex-col justify-between p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Total</p>
+          <div>
+            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#14191F]">
+              {totalTasks}
+            </p>
+            <p className="mt-0.5 text-xs text-[#5D6775]">All tasks</p>
+          </div>
+        </div>
+        <div className="flex flex-col justify-between p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
+            Pending
+          </p>
+          <div>
+            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#854D0E]">
+              {pendingCount}
+            </p>
+            <p className="mt-0.5 text-xs text-[#5D6775]">Awaiting start</p>
+          </div>
+        </div>
+        <div className="flex flex-col justify-between p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">In Progress</p>
+          <div>
+            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#1E4E79]">
+              {inProgressCount}
+            </p>
+            <p className="mt-0.5 text-xs text-[#5D6775]">Active work</p>
+          </div>
+        </div>
+        <div className="flex flex-col justify-between p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Completed</p>
+          <div>
+            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#0F5E3C]">
+              {completedCount}
+            </p>
+            <p className="mt-0.5 text-xs text-[#5D6775]">{completionRate}% completion</p>
+          </div>
+        </div>
+        <div className="col-span-2 flex flex-col justify-between p-4 sm:col-span-1">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Overdue</p>
+          <div>
+            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#991B1B]">
+              {overdueCount}
+            </p>
+            <p className="mt-0.5 text-xs text-[#5D6775]">Past due date</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Filters & Search */}
+      <div className="z-panel mb-6 space-y-3 p-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+          <div className="md:col-span-6">
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Search tasks by title, employee, or description..."
+              aria-label="Search tasks"
+              className="z-input"
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <select
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter by status"
+              className="z-select"
+            >
+              <option value="All">All Status</option>
+              <option value="Assigned">Assigned</option>
+              <option value="Pending">Pending / Assigned</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Completed">Completed</option>
+              <option value="Overdue">Overdue</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-3">
+            <button
+              type="button"
               onClick={() => {
                 setSearchTerm("");
                 setFilter("All");
                 setCurrentPage(1);
               }}
-              className="px-6 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 
-                       hover:bg-slate-100 transition-all font-medium flex items-center justify-center space-x-2"
+              className="z-btn z-btn-secondary w-full"
               aria-label="Clear filters"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-              <span>Clear Filters</span>
+              Clear Filters
             </button>
           </div>
+        </div>
 
-          {/* Quick Status Filters */}
-          <div className="flex flex-wrap gap-2 mt-4" role="group" aria-label="Quick status filters">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ECECE8] pt-3">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick status filters">
             {[
-              { label: "All", value: "All", color: "indigo" },
-              { label: "Pending", value: "Pending", color: "amber" },
-              { label: "In Progress", value: "In Progress", color: "blue" },
-              { label: "Completed", value: "Completed", color: "emerald" },
-              { label: "Overdue", value: "Overdue", color: "rose" },
+              { label: "All", value: "All" },
+              { label: "Pending", value: "Pending" },
+              { label: "In Progress", value: "In Progress" },
+              { label: "Completed", value: "Completed" },
+              { label: "Overdue", value: "Overdue" },
             ].map((status) => (
               <button
                 key={status.value}
-                onClick={() => setFilter(status.value)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all border
-                  ${filter === status.value
-                    ? `bg-${status.color}-500 text-white border-${status.color}-500 shadow-sm`
-                    : `bg-${status.color}-50 text-${status.color}-600 border-${status.color}-100 hover:bg-${status.color}-100`
-                  }`}
+                type="button"
+                onClick={() => {
+                  setFilter(status.value);
+                  setCurrentPage(1);
+                }}
                 aria-pressed={filter === status.value}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  filter === status.value
+                    ? "bg-[#0F4C45] text-white"
+                    : "bg-[#F1F1EE] text-[#4A5562] hover:bg-[#ECECE8] hover:text-[#14191F]"
+                }`}
               >
                 {status.label}
               </button>
             ))}
           </div>
 
-          {/* Results summary */}
-          <div className="mt-4 text-sm text-slate-500">
-            Showing {indexOfFirstItem + 1} to {Math.min(indexOfLastItem, sortedTasks.length)} of {sortedTasks.length} tasks
-          </div>
+          <p className="text-xs text-[#5D6775]">
+            {sortedTasks.length > 0
+              ? `Showing ${indexOfFirstItem + 1} to ${Math.min(indexOfLastItem, sortedTasks.length)} of ${sortedTasks.length} tasks`
+              : "0 matching tasks"}
+          </p>
         </div>
+      </div>
 
-        {/* Tasks Table */}
-        <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200">
-              <thead className="bg-slate-50/80">
-                <tr>
-                  <th className="px-6 py-4 w-10">
-                    <input
-                      type="checkbox"
-                      checked={selectAll}
-                      onChange={handleSelectAll}
-                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                      aria-label="Select all tasks"
-                    />
-                  </th>
-                  <th
-                    className="px-6 py-4 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-100"
-                    onClick={() => handleSort('assignedTo')}
+      {/* Tasks Table */}
+      <div className="z-panel overflow-hidden">
+        <div className="z-table-wrap">
+          <table className="z-table">
+            <thead>
+              <tr>
+                <th className="w-10">
+                  <input
+                    type="checkbox"
+                    checked={allCurrentSelected}
+                    onChange={handleSelectAll}
+                    aria-label="Select all tasks on page"
+                    className="h-4 w-4 accent-[#0F4C45]"
+                  />
+                </th>
+                <th>
+                  <button
+                    type="button"
+                    onClick={() => handleSort("assignedTo")}
+                    className="font-semibold uppercase"
                   >
-                    <div className="flex items-center space-x-1">
-                      <span>Employee</span>
-                      {sortConfig.key === 'assignedTo' && (
-                        <span className="ml-1">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                      )}
-                    </div>
-                  </th>
-                  <th
-                    className="px-6 py-4 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-100"
-                    onClick={() => handleSort('title')}
+                    Employee{" "}
+                    {sortConfig.key === "assignedTo"
+                      ? sortConfig.direction === "asc"
+                        ? "↑"
+                        : "↓"
+                      : ""}
+                  </button>
+                </th>
+                <th>
+                  <button
+                    type="button"
+                    onClick={() => handleSort("title")}
+                    className="font-semibold uppercase"
                   >
-                    <div className="flex items-center space-x-1">
-                      <span>Task Details</span>
-                      {sortConfig.key === 'title' && (
-                        <span className="ml-1">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                      )}
-                    </div>
-                  </th>
-                  <th
-                    className="px-6 py-4 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-100"
-                    onClick={() => handleSort('status')}
+                    Task Details{" "}
+                    {sortConfig.key === "title"
+                      ? sortConfig.direction === "asc"
+                        ? "↑"
+                        : "↓"
+                      : ""}
+                  </button>
+                </th>
+                <th>
+                  <button
+                    type="button"
+                    onClick={() => handleSort("status")}
+                    className="font-semibold uppercase"
                   >
-                    <div className="flex items-center space-x-1">
-                      <span>Status</span>
-                      {sortConfig.key === 'status' && (
-                        <span className="ml-1">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                      )}
-                    </div>
-                  </th>
-                  <th
-                    className="px-6 py-4 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-100"
-                    onClick={() => handleSort('dueDate')}
+                    Status{" "}
+                    {sortConfig.key === "status"
+                      ? sortConfig.direction === "asc"
+                        ? "↑"
+                        : "↓"
+                      : ""}
+                  </button>
+                </th>
+                <th>
+                  <button
+                    type="button"
+                    onClick={() => handleSort("deadline")}
+                    className="font-semibold uppercase"
                   >
-                    <div className="flex items-center space-x-1">
-                      <span>Due Date</span>
-                      {sortConfig.key === 'dueDate' && (
-                        <span className="ml-1">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                      )}
-                    </div>
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white/50 divide-y divide-slate-100">
-                {currentItems.length > 0 ? (
-                  currentItems.map((task) => (
+                    Due Date{" "}
+                    {sortConfig.key === "deadline"
+                      ? sortConfig.direction === "asc"
+                        ? "↑"
+                        : "↓"
+                      : ""}
+                  </button>
+                </th>
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {currentItems.length > 0 ? (
+                currentItems.map((task) => {
+                  const due = task.deadline || task.dueDate;
+                  const overdue = isTaskOverdue(task);
+                  const assigneeName = task.assignedTo?.name || "Unassigned";
+                  return (
                     <tr
                       key={task._id}
-                      className={`hover:bg-slate-50/80 transition-colors duration-200 group ${selectedTasks.includes(task._id) ? 'bg-indigo-50/50' : ''
-                        }`}
+                      className={selectedTasks.includes(task._id) ? "bg-[#EAF3F1]/40" : ""}
                     >
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td>
                         <input
                           type="checkbox"
                           checked={selectedTasks.includes(task._id)}
                           onChange={() => handleSelectTask(task._id)}
-                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                           aria-label={`Select task ${task.title}`}
+                          className="h-4 w-4 accent-[#0F4C45]"
                         />
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="flex-shrink-0 h-10 w-10">
-                            <div className="h-10 w-10 rounded-full bg-gradient-to-r from-indigo-500 to-purple-500 
-                                          flex items-center justify-center text-white font-medium shadow-sm">
-                              {task.assignedTo?.name?.charAt(0).toUpperCase() || '?'}
-                            </div>
+                      <td>
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EAF3F1] text-xs font-semibold text-[#0F4C45]">
+                            {assigneeName.charAt(0).toUpperCase()}
                           </div>
-                          <div className="ml-4">
-                            <div className="text-sm font-medium text-slate-800">
-                              {task.assignedTo?.name || 'Unassigned'}
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {task.assignedTo?.email || 'No email'}
-                            </div>
+                          <div>
+                            <p className="font-medium text-[#14191F]">{assigneeName}</p>
+                            <p className="text-xs text-[#5D6775]">
+                              {task.assignedTo?.email || "No email"}
+                            </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
+                      <td>
                         <button
-                          onClick={() => handleViewTask(task)}
-                          className="text-left hover:text-indigo-600 transition-colors"
+                          type="button"
+                          onClick={() => {
+                            setSelectedTask(task);
+                            setShowDetailsModal(true);
+                          }}
+                          className="text-left hover:text-[#0F4C45]"
                           aria-label={`View details of ${task.title}`}
                         >
-                          <div className="text-sm font-medium text-slate-800 group-hover:text-indigo-600">
-                            {task.title}
-                          </div>
+                          <p className="font-medium text-[#14191F]">{task.title}</p>
                           {task.description && (
-                            <div className="text-xs text-slate-500 mt-1 line-clamp-1">{task.description}</div>
+                            <p className="mt-0.5 line-clamp-1 text-xs text-[#5D6775]">
+                              {task.description}
+                            </p>
                           )}
                         </button>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td>
                         <select
                           value={task.status}
                           onChange={(e) => handleStatusChange(task._id, e.target.value)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border
-                                   ${statusColors[task.status] || 'bg-slate-50 text-slate-600 border-slate-200'} 
-                                   focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500
-                                   cursor-pointer appearance-none pr-8 bg-no-repeat`}
-                          style={{
-                            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`,
-                            backgroundPosition: 'right 0.5rem center',
-                            backgroundSize: '1rem'
-                          }}
                           aria-label={`Change status for ${task.title}`}
+                          className="z-select w-36 py-1 text-xs"
                         >
-                          <option value="Pending">Pending</option>
+                          <option value="Assigned">Assigned</option>
+                          {task.status === "Pending" && (
+                            <option value="Pending">Pending</option>
+                          )}
                           <option value="In Progress">In Progress</option>
                           <option value="Completed">Completed</option>
-                          <option value="Overdue">Overdue</option>
+                          {task.status === "Overdue" && (
+                            <option value="Overdue">Overdue</option>
+                          )}
                         </select>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`text-sm font-medium
-                          ${task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'Completed'
-                            ? 'text-rose-600'
-                            : 'text-slate-600'
-                          }`}>
-                          {task.dueDate ? new Date(task.dueDate).toLocaleDateString('en-US', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric'
-                          }) : '—'}
-                        </span>
+                      <td
+                        className={`font-mono text-xs tabular-nums ${
+                          overdue ? "font-semibold text-[#991B1B]" : "text-[#4A5562]"
+                        }`}
+                      >
+                        {due
+                          ? new Date(due).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })
+                          : "—"}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center space-x-2">
+                      <td className="text-right">
+                        <div className="inline-flex items-center gap-2">
                           <button
-                            onClick={() => handleViewTask(task)}
-                            className="p-2 text-indigo-600 hover:text-indigo-700 bg-indigo-50 
-                                     hover:bg-indigo-100 rounded-lg transition-colors duration-200
-                                     border border-indigo-100 opacity-0 group-hover:opacity-100 focus:opacity-100"
-                            title="View task details"
-                            aria-label={`View details of ${task.title}`}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTask(task);
+                              setShowDetailsModal(true);
+                            }}
+                            className="z-btn z-btn-secondary z-btn-sm"
                           >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                                d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                            </svg>
+                            View
                           </button>
                           <button
-                            onClick={() => navigate(`/edit-task/${task._id}`)}
-                            className="p-2 text-indigo-600 hover:text-indigo-700 bg-indigo-50 
-                                     hover:bg-indigo-100 rounded-lg transition-colors duration-200
-                                     border border-indigo-100 opacity-0 group-hover:opacity-100 focus:opacity-100"
-                            title="Edit task"
-                            aria-label={`Edit ${task.title}`}
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                          </button>
-                          <button
+                            type="button"
                             onClick={() => openDeleteModal(task)}
                             disabled={deleteLoading === task._id}
-                            className="p-2 text-rose-600 hover:text-rose-700 bg-rose-50 
-                                     hover:bg-rose-100 rounded-lg transition-colors duration-200
-                                     border border-rose-100 opacity-0 group-hover:opacity-100 focus:opacity-100
-                                     disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Delete task"
-                            aria-label={`Delete ${task.title}`}
+                            className="z-btn z-btn-ghost z-btn-sm text-[#991B1B] hover:bg-[#FEF2F2]"
                           >
-                            {deleteLoading === task._id ? (
-                              <div className="w-4 h-4 border-2 border-rose-600/30 border-t-rose-600 rounded-full animate-spin"></div>
-                            ) : (
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                            )}
+                            {deleteLoading === task._id ? "..." : "Delete"}
                           </button>
                         </div>
                       </td>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan="6" className="px-6 py-12 text-center">
-                      <div className="flex flex-col items-center justify-center">
-                        <div className="w-20 h-20 bg-slate-100 rounded-full flex items-center justify-center mb-4">
-                          <svg className="w-10 h-10 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                              d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                          </svg>
-                        </div>
-                        <p className="text-slate-600 text-lg font-medium">No tasks found</p>
-                        <p className="text-slate-400 mt-1">Try adjusting your search or filter</p>
-                        <button
-                          onClick={() => navigate("/assign-task")}
-                          className="mt-4 px-6 py-2.5 bg-indigo-600 text-white rounded-xl 
-                                   hover:bg-indigo-700 transition-colors flex items-center space-x-2
-                                   shadow-sm shadow-indigo-600/20"
-                          aria-label="Assign new task"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                          </svg>
-                          <span>Assign New Task</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center">
+                    <p className="text-sm font-medium text-[#14191F]">No tasks found</p>
+                    <p className="mt-1 text-xs text-[#5D6775]">
+                      Try adjusting your search or filter, or assign a new task.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/admin/assign-task")}
+                      className="z-btn z-btn-primary z-btn-sm mt-4"
+                    >
+                      + Assign New Task
+                    </button>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Numbered Pagination */}
+        {sortedTasks.length > 0 && totalPages > 1 && (
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-[#E2E3DE] px-4 py-3 text-sm sm:flex-row">
+            <span className="text-xs text-[#5D6775]">
+              Showing {indexOfFirstItem + 1} to{" "}
+              {Math.min(indexOfLastItem, sortedTasks.length)} of {sortedTasks.length} tasks
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => handlePageChange(currentPage - 1)}
+                className="z-btn z-btn-secondary z-btn-sm"
+                aria-label="Previous page"
+              >
+                Previous
+              </button>
+
+              {Array.from({ length: totalPages }, (_, index) => {
+                const pageNumber = index + 1;
+                if (
+                  pageNumber === 1 ||
+                  pageNumber === totalPages ||
+                  (pageNumber >= currentPage - 1 && pageNumber <= currentPage + 1)
+                ) {
+                  return (
+                    <button
+                      key={pageNumber}
+                      type="button"
+                      onClick={() => handlePageChange(pageNumber)}
+                      aria-label={`Page ${pageNumber}`}
+                      aria-current={currentPage === pageNumber ? "page" : undefined}
+                      className={`h-8 min-w-[2rem] rounded-md px-2 text-xs font-medium transition-colors ${
+                        currentPage === pageNumber
+                          ? "bg-[#0F4C45] text-white"
+                          : "border border-[#E2E3DE] bg-white text-[#4A5562] hover:bg-[#F1F1EE]"
+                      }`}
+                    >
+                      {pageNumber}
+                    </button>
+                  );
+                }
+                if (pageNumber === currentPage - 2 || pageNumber === currentPage + 2) {
+                  return (
+                    <span key={pageNumber} className="px-1 text-xs text-[#5D6775]">
+                      ...
+                    </span>
+                  );
+                }
+                return null;
+              })}
+
+              <button
+                type="button"
+                disabled={currentPage === totalPages}
+                onClick={() => handlePageChange(currentPage + 1)}
+                className="z-btn z-btn-secondary z-btn-sm"
+                aria-label="Next page"
+              >
+                Next
+              </button>
+            </div>
           </div>
+        )}
+      </div>
 
-          {/* Pagination */}
-          {sortedTasks.length > 0 && (
-            <div className="px-6 py-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="text-sm text-slate-500">
-                Showing {indexOfFirstItem + 1} to {Math.min(indexOfLastItem, sortedTasks.length)} of {sortedTasks.length} tasks
+      {/* Keyboard Hint */}
+      <p className="mt-4 text-center text-xs text-[#5D6775]">
+        Ctrl/⌘ + K: Focus search · Esc: Clear selection or close modal · Tab: Navigate
+      </p>
+
+      {/* Delete Modal */}
+      {showDeleteModal && taskToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowDeleteModal(false);
+              setTaskToDelete(null);
+            }
+          }}
+        >
+          <div className="z-panel w-full max-w-md p-6">
+            <h3 className="font-heading text-lg font-semibold text-[#14191F]">
+              Delete Task
+            </h3>
+            <p className="mt-1 text-xs text-[#5D6775]">This action cannot be undone.</p>
+
+            <div className="mt-4 rounded-md border border-[#E2E3DE] bg-[#F7F7F5] p-3.5">
+              <p className="text-sm font-semibold text-[#14191F]">{taskToDelete.title}</p>
+              {taskToDelete.description && (
+                <p className="mt-1 text-xs text-[#4A5562]">{taskToDelete.description}</p>
+              )}
+              <div className="mt-2.5 flex flex-wrap gap-3 text-xs text-[#5D6775]">
+                <span>Assigned to: {taskToDelete.assignedTo?.name || "Unassigned"}</span>
+                <span>Status: {taskToDelete.status}</span>
               </div>
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage === 1}
-                  className="px-4 py-2 border border-slate-200 rounded-lg text-sm font-medium
-                           text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed
-                           transition-colors"
-                  aria-label="Previous page"
-                >
-                  Previous
-                </button>
+            </div>
 
-                {/* Page numbers */}
-                <div className="flex items-center space-x-1">
-                  {[...Array(totalPages)].map((_, index) => {
-                    const pageNumber = index + 1;
-                    // Show first page, last page, and pages around current page
-                    if (
-                      pageNumber === 1 ||
-                      pageNumber === totalPages ||
-                      (pageNumber >= currentPage - 1 && pageNumber <= currentPage + 1)
-                    ) {
-                      return (
-                        <button
-                          key={pageNumber}
-                          onClick={() => handlePageChange(pageNumber)}
-                          className={`w-10 h-10 rounded-lg text-sm font-medium transition-colors
-                            ${currentPage === pageNumber
-                              ? 'bg-indigo-600 text-white'
-                              : 'text-slate-600 hover:bg-slate-50 border border-slate-200'
-                            }`}
-                          aria-label={`Page ${pageNumber}`}
-                          aria-current={currentPage === pageNumber ? 'page' : undefined}
-                        >
-                          {pageNumber}
-                        </button>
-                      );
-                    } else if (
-                      pageNumber === currentPage - 2 ||
-                      pageNumber === currentPage + 2
-                    ) {
-                      return (
-                        <span key={pageNumber} className="text-slate-400">
-                          ...
-                        </span>
-                      );
-                    }
-                    return null;
-                  })}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setTaskToDelete(null);
+                }}
+                disabled={deleteLoading === taskToDelete._id}
+                className="z-btn z-btn-secondary z-btn-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={deleteLoading === taskToDelete._id}
+                className="z-btn z-btn-danger z-btn-sm"
+              >
+                {deleteLoading === taskToDelete._id ? "Deleting..." : "Delete Task"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Delete Modal */}
+      {showBulkDeleteModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowBulkDeleteModal(false);
+          }}
+        >
+          <div className="z-panel w-full max-w-md p-6">
+            <h3 className="font-heading text-lg font-semibold text-[#14191F]">
+              Delete {selectedTasks.length} Selected Tasks
+            </h3>
+            <p className="mt-1 text-xs text-[#5D6775]">
+              This permanently removes all selected tasks below.
+            </p>
+
+            <div className="mt-4 max-h-56 divide-y divide-[#ECECE8] overflow-y-auto rounded-md border border-[#E2E3DE] bg-[#F7F7F5]">
+              {tasks
+                .filter((task) => selectedTasks.includes(task._id))
+                .map((task) => (
+                  <div key={task._id} className="px-3.5 py-2.5">
+                    <p className="text-sm font-medium text-[#14191F]">{task.title}</p>
+                    <p className="text-xs text-[#5D6775]">
+                      Assigned to: {task.assignedTo?.name || "Unassigned"}
+                    </p>
+                  </div>
+                ))}
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBulkDeleteModal(false)}
+                disabled={deleteLoading === "bulk"}
+                className="z-btn z-btn-secondary z-btn-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                disabled={deleteLoading === "bulk"}
+                className="z-btn z-btn-danger z-btn-sm"
+              >
+                {deleteLoading === "bulk" ? "Deleting..." : `Delete ${selectedTasks.length} Tasks`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Details Modal */}
+      {showDetailsModal && selectedTask && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowDetailsModal(false);
+          }}
+        >
+          <div className="z-panel max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6">
+            <div className="flex items-start justify-between gap-4 border-b border-[#ECECE8] pb-4">
+              <div>
+                <h3 className="font-heading text-lg font-semibold text-[#14191F]">
+                  {selectedTask.title}
+                </h3>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className={statusBadgeClass(selectedTask.status)}>
+                    {selectedTask.status}
+                  </span>
+                  {selectedTask.priority && (
+                    <span className={priorityBadgeClass(selectedTask.priority)}>
+                      Priority: {selectedTask.priority}
+                    </span>
+                  )}
+                  {selectedTask.category && (
+                    <span className="z-badge">{selectedTask.category}</span>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDetailsModal(false)}
+                className="z-btn z-btn-ghost z-btn-sm"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-5 text-sm">
+              {selectedTask.description && (
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                    Description
+                  </p>
+                  <p className="mt-1.5 whitespace-pre-wrap text-[#14191F]">
+                    {selectedTask.description}
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 border-t border-[#ECECE8] pt-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                    Assigned To
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EAF3F1] text-xs font-semibold text-[#0F4C45]">
+                      {(selectedTask.assignedTo?.name || "?").charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="font-medium text-[#14191F]">
+                        {selectedTask.assignedTo?.name || "Unassigned"}
+                      </p>
+                      <p className="text-xs text-[#5D6775]">
+                        {selectedTask.assignedTo?.email || "No email"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {selectedTask.assignedBy && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                      Assigned By
+                    </p>
+                    <p className="mt-1.5 font-medium text-[#14191F]">
+                      {selectedTask.assignedBy.name || selectedTask.assignedBy}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 border-t border-[#ECECE8] pt-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                    Due Date
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-[#14191F]">
+                    {selectedTask.deadline || selectedTask.dueDate
+                      ? new Date(
+                          selectedTask.deadline || selectedTask.dueDate
+                        ).toLocaleDateString("en-US", {
+                          weekday: "long",
+                          year: "numeric",
+                          month: "long",
+                          day: "numeric",
+                        })
+                      : "—"}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                    Created At
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-[#14191F]">
+                    {selectedTask.createdAt
+                      ? new Date(selectedTask.createdAt).toLocaleDateString("en-US", {
+                          year: "numeric",
+                          month: "long",
+                          day: "numeric",
+                        })
+                      : "—"}
+                  </p>
+                </div>
+              </div>
+
+              {selectedTask.attachments && selectedTask.attachments.length > 0 && (
+                <div className="border-t border-[#ECECE8] pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                    Attachments
+                  </p>
+                  <ul className="mt-2 space-y-1.5">
+                    {selectedTask.attachments.map((attachment, index) => (
+                      <li
+                        key={index}
+                        className="rounded border border-[#E2E3DE] bg-[#F7F7F5] px-3 py-2 text-xs text-[#14191F]"
+                      >
+                        {attachment.name || String(attachment)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {selectedTask.notes && selectedTask.notes.length > 0 && (
+                <div className="border-t border-[#ECECE8] pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                    Notes
+                  </p>
+                  <div className="mt-2 space-y-2">
+                    {selectedTask.notes.map((note, index) => (
+                      <div
+                        key={index}
+                        className="rounded border border-[#E2E3DE] bg-[#F7F7F5] p-3 text-xs"
+                      >
+                        <p className="text-[#14191F]">{note.content}</p>
+                        <p className="mt-1 text-[#5D6775]">
+                          By {note.author?.name || "Unknown"} ·{" "}
+                          {note.createdAt ? new Date(note.createdAt).toLocaleString() : ""}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ECECE8] pt-4">
+                <div className="flex items-center gap-2">
+                  <label htmlFor="detail-status" className="text-xs font-medium text-[#5D6775]">
+                    Update status:
+                  </label>
+                  <select
+                    id="detail-status"
+                    value={selectedTask.status}
+                    onChange={(e) => handleStatusChange(selectedTask._id, e.target.value)}
+                    className="z-select w-36 py-1 text-xs"
+                  >
+                    <option value="Assigned">Assigned</option>
+                    {selectedTask.status === "Pending" && (
+                      <option value="Pending">Pending</option>
+                    )}
+                    <option value="In Progress">In Progress</option>
+                    <option value="Completed">Completed</option>
+                  </select>
                 </div>
 
                 <button
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                  className="px-4 py-2 border border-slate-200 rounded-lg text-sm font-medium
-                           text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed
-                           transition-colors"
-                  aria-label="Next page"
+                  type="button"
+                  onClick={() => setShowDetailsModal(false)}
+                  className="z-btn z-btn-secondary z-btn-sm"
                 >
-                  Next
+                  Done
                 </button>
               </div>
             </div>
-          )}
+          </div>
         </div>
-
-        {/* Keyboard shortcuts hint */}
-        <div className="mt-4 text-xs text-slate-400 text-center">
-          <span className="inline-flex items-center space-x-4">
-            <span>⌘/Ctrl + F: Search</span>
-            <span>•</span>
-            <span>Esc: Clear selection</span>
-            <span>•</span>
-            <span>Tab: Navigate</span>
-          </span>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

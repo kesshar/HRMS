@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "../services/api";
+import PageHeader from "../components/PageHeader";
 
 function Employees() {
   const navigate = useNavigate();
@@ -9,7 +10,7 @@ function Employees() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDepartment, setSelectedDepartment] = useState("All");
   const [selectedRole, setSelectedRole] = useState("All");
-  const [viewMode, setViewMode] = useState("table"); // table or grid
+  const [viewMode, setViewMode] = useState("table");
 
   useEffect(() => {
     fetchEmployees();
@@ -48,297 +49,232 @@ function Employees() {
     }
   };
 
-  const departments = ["All", ...new Set(employees.map(emp => emp.department).filter(Boolean))];
-  const roles = ["All", ...new Set(employees.map(emp => emp.role).filter(Boolean))];
+  const departments = ["All", ...new Set(employees.map((emp) => emp.department).filter(Boolean))];
+  const roles = ["All", ...new Set(employees.map((emp) => emp.role).filter(Boolean))];
 
-  const filteredEmployees = employees.filter(emp => {
-    const matchesSearch = 
-      emp.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      emp.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      emp.role?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      emp.department?.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesDepartment = selectedDepartment === "All" || emp.department === selectedDepartment;
+  const filteredEmployees = employees.filter((emp) => {
+    const q = searchTerm.toLowerCase();
+    const matchesSearch =
+      emp.name?.toLowerCase().includes(q) ||
+      emp.email?.toLowerCase().includes(q) ||
+      emp.role?.toLowerCase().includes(q) ||
+      emp.department?.toLowerCase().includes(q);
+
+    const matchesDepartment =
+      selectedDepartment === "All" || emp.department === selectedDepartment;
     const matchesRole = selectedRole === "All" || emp.role === selectedRole;
-    
+
     return matchesSearch && matchesDepartment && matchesRole;
   });
 
-  // Department statistics
-  const departmentStats = departments
-    .filter(d => d !== "All")
-    .map(dept => ({
-      name: dept,
-      count: employees.filter(e => e.department === dept).length
-    }));
+  const activeCount = employees.filter((e) => e.isActive !== false).length;
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center">
+      <div className="flex min-h-[50vh] items-center justify-center">
         <div className="text-center">
-          <div className="relative">
-            <div className="w-16 h-16 border-4 border-indigo-100 border-t-indigo-600 rounded-full animate-spin"></div>
-          </div>
-          <p className="mt-4 text-gray-600 font-medium">Loading employees...</p>
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#E2E3DE] border-t-[#0F4C45]" />
+          <p className="mt-3 text-sm text-[#4A5562]">Loading employee directory...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-semibold text-gray-900">
-                Employee <span className="text-indigo-600">Directory</span>
-              </h1>
-              <p className="text-sm text-gray-500 mt-0.5">
-                Manage and organize your workforce
-              </p>
-            </div>
-            <button
-              onClick={() => navigate("/admin/add-employee")}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg 
-                       transition flex items-center space-x-2 shadow-sm"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-              </svg>
-              <span>Add Employee</span>
-            </button>
-          </div>
+    <div>
+      <PageHeader
+        eyebrow="People"
+        title="Employee Directory"
+        description="Manage staff accounts, department assignments, and roles."
+        actions={
+          <button
+            type="button"
+            onClick={() => navigate("/admin/add-employee")}
+            className="z-btn z-btn-primary z-btn-sm"
+          >
+            + Add Employee
+          </button>
+        }
+      />
+
+      {/* Summary Bar */}
+      <div className="z-panel mb-6 grid grid-cols-2 divide-y divide-[#E2E3DE] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <div className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Total</p>
+          <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#14191F]">
+            {employees.length}
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Active</p>
+          <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#0F5E3C]">
+            {activeCount}
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Departments</p>
+          <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#14191F]">
+            {Math.max(0, departments.length - 1)}
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Matching</p>
+          <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#14191F]">
+            {filteredEmployees.length}
+          </p>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 py-8">
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-          <div className="bg-white rounded-xl border border-gray-200 p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-500">Total Employees</p>
-                <p className="text-3xl font-bold text-gray-900 mt-2">{employees.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-indigo-50 rounded-xl flex items-center justify-center">
-                <svg className="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-              </div>
-            </div>
+      {/* Filter Toolbar */}
+      <div className="z-panel mb-6 p-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+          <div className="md:col-span-5">
+            <label htmlFor="emp-search" className="z-label">
+              Search directory
+            </label>
+            <input
+              id="emp-search"
+              type="text"
+              placeholder="Name, email, role, or department..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="z-input"
+            />
           </div>
 
-          <div className="bg-white rounded-xl border border-gray-200 p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-500">Departments</p>
-                <p className="text-3xl font-bold text-gray-900 mt-2">{departments.length - 1}</p>
-              </div>
-              <div className="w-12 h-12 bg-purple-50 rounded-xl flex items-center justify-center">
-                <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                </svg>
-              </div>
-            </div>
+          <div className="md:col-span-3">
+            <label htmlFor="emp-dept" className="z-label">
+              Department
+            </label>
+            <select
+              id="emp-dept"
+              value={selectedDepartment}
+              onChange={(e) => setSelectedDepartment(e.target.value)}
+              className="z-select"
+            >
+              {departments.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="bg-white rounded-xl border border-gray-200 p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-500">Active</p>
-                <p className="text-3xl font-bold text-gray-900 mt-2">{employees.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-emerald-50 rounded-xl flex items-center justify-center">
-                <svg className="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-            </div>
+          <div className="md:col-span-2">
+            <label htmlFor="emp-role" className="z-label">
+              Role
+            </label>
+            <select
+              id="emp-role"
+              value={selectedRole}
+              onChange={(e) => setSelectedRole(e.target.value)}
+              className="z-select"
+            >
+              {roles.map((role) => (
+                <option key={role} value={role}>
+                  {role}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="bg-white rounded-xl border border-gray-200 p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-500">Filtered</p>
-                <p className="text-3xl font-bold text-gray-900 mt-2">{filteredEmployees.length}</p>
-              </div>
-              <div className="w-12 h-12 bg-amber-50 rounded-xl flex items-center justify-center">
-                <svg className="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
-                </svg>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Department Distribution */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
-          <div className="lg:col-span-1 bg-white rounded-xl border border-gray-200 p-6">
-            <h3 className="font-semibold text-gray-900 mb-4">Department Distribution</h3>
-            <div className="space-y-4">
-              {departmentStats.map((dept, index) => {
-                const percentage = Math.round((dept.count / employees.length) * 100);
-                return (
-                  <div key={index}>
-                    <div className="flex justify-between text-sm mb-1">
-                      <span className="text-gray-600">{dept.name}</span>
-                      <span className="font-medium text-gray-900">{dept.count}</span>
-                    </div>
-                    <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                      <div
-                        style={{ width: `${percentage}%` }}
-                        className={`h-2 rounded-full ${
-                          index === 0 ? 'bg-indigo-500' :
-                          index === 1 ? 'bg-purple-500' :
-                          index === 2 ? 'bg-emerald-500' :
-                          'bg-amber-500'
-                        }`}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Search and Filters */}
-          <div className="lg:col-span-3 bg-white rounded-xl border border-gray-200 p-6">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Search</label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="Search by name, email, role..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
-                  />
-                  <svg className="w-5 h-5 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Department</label>
-                <select
-                  value={selectedDepartment}
-                  onChange={(e) => setSelectedDepartment(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
-                >
-                  {departments.map(dept => (
-                    <option key={dept} value={dept}>{dept}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Role</label>
-                <select
-                  value={selectedRole}
-                  onChange={(e) => setSelectedRole(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
-                >
-                  {roles.map(role => (
-                    <option key={role} value={role}>{role}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* View Toggle and Clear Filters */}
-            <div className="flex justify-between items-center mt-4 pt-4 border-t border-gray-100">
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => setViewMode("table")}
-                  className={`p-2 rounded-lg transition ${
-                    viewMode === "table" ? 'bg-indigo-50 text-indigo-600' : 'text-gray-400 hover:text-gray-600'
-                  }`}
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" />
-                  </svg>
-                </button>
-                <button
-                  onClick={() => setViewMode("grid")}
-                  className={`p-2 rounded-lg transition ${
-                    viewMode === "grid" ? 'bg-indigo-50 text-indigo-600' : 'text-gray-400 hover:text-gray-600'
-                  }`}
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-                  </svg>
-                </button>
-              </div>
-
-              {(searchTerm || selectedDepartment !== "All" || selectedRole !== "All") && (
-                <button
-                  onClick={() => {
-                    setSearchTerm("");
-                    setSelectedDepartment("All");
-                    setSelectedRole("All");
-                  }}
-                  className="text-sm text-indigo-600 hover:text-indigo-700 flex items-center space-x-1"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                  <span>Clear filters</span>
-                </button>
-              )}
+          <div className="flex items-center justify-between gap-2 md:col-span-2 md:justify-end">
+            <div className="inline-flex rounded-md border border-[#C9CBC4] bg-[#F7F7F5] p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                aria-label="Table view"
+                className={`rounded px-2.5 py-1.5 text-xs font-medium ${
+                  viewMode === "table" ? "bg-white text-[#14191F] shadow-xs" : "text-[#5D6775]"
+                }`}
+              >
+                Table
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                aria-label="Grid view"
+                className={`rounded px-2.5 py-1.5 text-xs font-medium ${
+                  viewMode === "grid" ? "bg-white text-[#14191F] shadow-xs" : "text-[#5D6775]"
+                }`}
+              >
+                Cards
+              </button>
             </div>
           </div>
         </div>
 
-        {/* Employees Display */}
-        {filteredEmployees.length > 0 ? (
-          viewMode === "table" ? (
-            // Table View
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
+        {(searchTerm || selectedDepartment !== "All" || selectedRole !== "All") && (
+          <div className="mt-3 flex justify-end border-t border-[#ECECE8] pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm("");
+                setSelectedDepartment("All");
+                setSelectedRole("All");
+              }}
+              className="text-xs font-medium text-[#0F4C45] hover:underline"
+            >
+              Clear active filters
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Employee Data View */}
+      {filteredEmployees.length > 0 ? (
+        viewMode === "table" ? (
+          <div className="z-panel overflow-hidden">
+            <div className="z-table-wrap">
+              <table className="z-table">
+                <thead>
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Employee</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contact</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Department</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    <th>Employee</th>
+                    <th>Email</th>
+                    <th>Department</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
+                <tbody>
                   {filteredEmployees.map((emp) => (
-                    <tr key={emp._id} className="hover:bg-gray-50 transition">
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center">
-                            <span className="text-indigo-600 font-medium">{emp.name?.charAt(0)}</span>
+                    <tr key={emp._id}>
+                      <td>
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EAF3F1] text-xs font-semibold text-[#0F4C45]">
+                            {emp.name?.charAt(0)?.toUpperCase() || "?"}
                           </div>
-                          <div className="ml-4">
-                            <div className="text-sm font-medium text-gray-900">{emp.name}</div>
-                          </div>
+                          <span className="font-medium text-[#14191F]">{emp.name}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{emp.email}</td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="px-2 py-1 text-xs font-medium bg-indigo-50 text-indigo-700 rounded-full">
-                          {emp.department}
+                      <td className="text-[#4A5562]">{emp.email}</td>
+                      <td>
+                        <span className="z-badge">{emp.department}</span>
+                      </td>
+                      <td className="text-[#4A5562]">{emp.role}</td>
+                      <td>
+                        <span
+                          className={`z-badge ${
+                            emp.isActive !== false ? "z-badge-success" : "z-badge-danger"
+                          }`}
+                        >
+                          {emp.isActive !== false ? "Active" : "Inactive"}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{emp.role}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <div className="flex space-x-2">
+                      <td className="text-right">
+                        <div className="inline-flex items-center gap-2">
                           <button
+                            type="button"
                             onClick={() => navigate(`/admin/edit-employee/${emp._id}`)}
-                            className="text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-3 py-1 rounded-lg text-xs"
+                            className="z-btn z-btn-secondary z-btn-sm"
                           >
                             Edit
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDelete(emp._id, emp.name)}
-                            className="text-red-600 hover:text-red-700 bg-red-50 px-3 py-1 rounded-lg text-xs"
+                            className="z-btn z-btn-ghost z-btn-sm text-[#991B1B] hover:bg-[#FEF2F2]"
                           >
                             Delete
                           </button>
@@ -349,76 +285,70 @@ function Employees() {
                 </tbody>
               </table>
             </div>
-          ) : (
-            // Grid View
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredEmployees.map((emp) => (
-                <div key={emp._id} className="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-md transition">
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center space-x-3">
-                      <div className="h-12 w-12 rounded-full bg-indigo-100 flex items-center justify-center">
-                        <span className="text-indigo-600 font-bold text-lg">{emp.name?.charAt(0)}</span>
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-gray-900">{emp.name}</h3>
-                        <p className="text-sm text-gray-500">{emp.role}</p>
-                      </div>
-                    </div>
-                    <span className="px-2 py-1 text-xs font-medium bg-indigo-50 text-indigo-700 rounded-full">
-                      {emp.department}
-                    </span>
-                  </div>
-                  
-                  <div className="space-y-2 mb-4">
-                    <div className="flex items-center text-sm text-gray-500">
-                      <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                      </svg>
-                      {emp.email}
-                    </div>
-                  </div>
-
-                  <div className="flex space-x-2 pt-4 border-t border-gray-100">
-                    <button
-                      onClick={() => navigate(`/admin/edit-employee/${emp._id}`)}
-                      className="flex-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-3 py-2 rounded-lg text-sm font-medium transition"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDelete(emp._id, emp.name)}
-                      className="flex-1 bg-red-50 hover:bg-red-100 text-red-600 px-3 py-2 rounded-lg text-sm font-medium transition"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
-        ) : (
-          // Empty State
-          <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">
-            <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-10 h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-              </svg>
-            </div>
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No employees found</h3>
-            <p className="text-gray-500 mb-6">Try adjusting your search or filters</p>
-            <button
-              onClick={() => {
-                setSearchTerm("");
-                setSelectedDepartment("All");
-                setSelectedRole("All");
-              }}
-              className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition"
-            >
-              Clear filters
-            </button>
           </div>
-        )}
-      </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {filteredEmployees.map((emp) => (
+              <div key={emp._id} className="z-panel flex flex-col justify-between p-5">
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAF3F1] text-sm font-semibold text-[#0F4C45]">
+                        {emp.name?.charAt(0)?.toUpperCase() || "?"}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="truncate font-heading text-sm font-semibold text-[#14191F]">
+                          {emp.name}
+                        </h3>
+                        <p className="truncate text-xs text-[#5D6775]">{emp.role}</p>
+                      </div>
+                    </div>
+                    <span className="z-badge">{emp.department}</span>
+                  </div>
+                  <p className="mt-3 truncate text-sm text-[#4A5562]">{emp.email}</p>
+                </div>
+
+                <div className="mt-4 flex gap-2 border-t border-[#ECECE8] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/admin/edit-employee/${emp._id}`)}
+                    className="z-btn z-btn-secondary z-btn-sm flex-1"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(emp._id, emp.name)}
+                    className="z-btn z-btn-ghost z-btn-sm flex-1 text-[#991B1B] hover:bg-[#FEF2F2]"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        <div className="z-panel p-12 text-center">
+          <h3 className="font-heading text-base font-semibold text-[#14191F]">
+            No matching employees
+          </h3>
+          <p className="mt-1 text-sm text-[#5D6775]">
+            Adjust your search query or clear filters to see all records.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchTerm("");
+              setSelectedDepartment("All");
+              setSelectedRole("All");
+            }}
+            className="z-btn z-btn-secondary z-btn-sm mt-4"
+          >
+            Reset Filters
+          </button>
+        </div>
+      )}
     </div>
   );
 }

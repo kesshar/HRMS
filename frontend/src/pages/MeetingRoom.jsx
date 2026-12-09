@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import API, { SOCKET_URL } from '../services/api';
@@ -9,7 +9,7 @@ const MeetingRoom = () => {
   
   const [meeting, setMeeting] = useState(null);
   const [participants, setParticipants] = useState([]);
-  const [localStream, setLocalStream] = useState(null);
+  const [_localStream, setLocalStream] = useState(null);
   const [isAudioEnabled, setIsAudioEnabled] = useState(true);
   const [isVideoEnabled, setIsVideoEnabled] = useState(true);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -19,7 +19,7 @@ const MeetingRoom = () => {
   const [newMessage, setNewMessage] = useState('');
   const [raisedHands, setRaisedHands] = useState(new Set());
   const [socket, setSocket] = useState(null);
-  const [peerConnections, setPeerConnections] = useState({});
+  const [_peerConnections, setPeerConnections] = useState({});
   const [localPeerId, setLocalPeerId] = useState('');
   
   const localVideoRef = useRef(null);
@@ -29,22 +29,6 @@ const MeetingRoom = () => {
   const localStreamRef = useRef(null);
 
   const userId = localStorage.getItem('userId');
-
-  useEffect(() => {
-    fetchMeetingDetails();
-    initializeSocket();
-    initializeLocalMedia();
-
-    return () => {
-      cleanup();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (socket && meeting) {
-      joinMeeting();
-    }
-  }, [socket, meeting]);
 
   const fetchMeetingDetails = async () => {
     try {
@@ -106,7 +90,7 @@ const MeetingRoom = () => {
       setChatMessages(prev => [...prev, data]);
     });
 
-    newSocket.on('meeting-reaction', (data) => {
+    newSocket.on('meeting-reaction', () => {
       // Handle reactions
     });
 
@@ -162,7 +146,7 @@ const MeetingRoom = () => {
     }
   };
 
-  const createPeerConnection = (remoteUserId, remotePeerId) => {
+  const createPeerConnection = (remoteUserId) => {
     const configuration = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
@@ -433,6 +417,25 @@ const MeetingRoom = () => {
       socketRef.current.disconnect();
     }
   };
+
+  useEffect(() => {
+    const initTimer = setTimeout(() => {
+      fetchMeetingDetails();
+      initializeSocket();
+      initializeLocalMedia();
+    }, 0);
+
+    return () => {
+      clearTimeout(initTimer);
+      cleanup();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (socket && meeting) {
+      joinMeeting();
+    }
+  }, [socket, meeting]);
 
   if (!meeting) {
     return (
