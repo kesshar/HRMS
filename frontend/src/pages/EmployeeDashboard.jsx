@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
 
 function EmployeeDashboard() {
   const [tasks, setTasks] = useState([]);
@@ -10,6 +9,13 @@ function EmployeeDashboard() {
   const [updatingTaskId, setUpdatingTaskId] = useState(null);
   const [leaveSummary, setLeaveSummary] = useState(null);
   const [myPerformance, setMyPerformance] = useState(null);
+
+  const token = localStorage.getItem("employeeToken");
+  const config = {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  };
 
   useEffect(() => {
     fetchDashboardData();
@@ -33,10 +39,10 @@ function EmployeeDashboard() {
 
   const fetchLeaves = async () => {
     try {
-      const res = await API.get("/leaves/summary");
+      const res = await API.get("/leaves/summary", config);
       setLeaveSummary(res.data.summary);
     } catch {
-      // Leave summary optional if policy not set yet
+      // Optional summary when leave balances are not initialized yet
     }
   };
 
@@ -44,27 +50,27 @@ function EmployeeDashboard() {
     try {
       const mn = new Date().getMonth() + 1;
       const yr = new Date().getFullYear();
-      const res = await API.get(`/performance/my?month=${mn}&year=${yr}`);
+      const res = await API.get(`/performance/my?month=${mn}&year=${yr}`, config);
       setMyPerformance(res.data);
     } catch {
-      // Monthly performance may not be generated yet
+      // Optional when monthly performance has not been calculated yet
     }
   };
 
   const fetchTasks = async () => {
-    const res = await API.get("/tasks/my-tasks");
-    setTasks(res.data || []);
+    const res = await API.get("/tasks/my-tasks", config);
+    setTasks(res.data);
   };
 
   const fetchProductivity = async () => {
-    const res = await API.get("/tasks/productivity");
+    const res = await API.get("/tasks/productivity", config);
     setProductivity(res.data);
   };
 
   const updateStatus = async (taskId, newStatus) => {
     try {
       setUpdatingTaskId(taskId);
-      await API.put(`/tasks/${taskId}/status`, { status: newStatus });
+      await API.put(`/tasks/${taskId}/status`, { status: newStatus }, config);
       await fetchDashboardData();
     } catch (error) {
       console.error("Error updating task:", error);
@@ -80,9 +86,9 @@ function EmployeeDashboard() {
       case "In Progress":
         return "z-badge z-badge-info";
       case "Assigned":
-        return "z-badge z-badge-warning";
+        return "z-badge z-badge-warn";
       default:
-        return "z-badge";
+        return "z-badge z-badge-neutral";
     }
   };
 
@@ -93,108 +99,163 @@ function EmployeeDashboard() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#E2E3DE] border-t-[#0F4C45]" />
-          <p className="mt-3 text-sm text-[#4A5562]">Loading your workspace...</p>
+          <div className="w-10 h-10 border-2 border-[#E2E8F0] border-t-[#1D4ED8] rounded-full animate-spin mx-auto" />
+          <p className="mt-3 text-sm text-[#475569]">Loading your workspace...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Employee Workspace"
-        title="My Overview"
-        description="Track assigned tasks, leave balances, and monthly performance metrics."
-        actions={
-          <>
-            <Link to="/employee/qr-attendance" className="z-btn z-btn-secondary z-btn-sm">
-              Mark Attendance
-            </Link>
-            <Link to="/employee/leaves" className="z-btn z-btn-primary z-btn-sm">
-              Request Leave
-            </Link>
-          </>
-        }
-      />
-
-      {/* Metrics Strip */}
-      <div className="z-panel mb-6 grid grid-cols-2 divide-y divide-[#E2E3DE] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-        <div className="p-5">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-            Productivity
-          </p>
-          <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#0F4C45]">
-            {productivity ? `${productivity.productivityScore}%` : "0%"}
-          </p>
-          <p className="mt-1 text-xs text-[#5D6775]">
-            {productivity ? `${productivity.completedTasks} of ${productivity.totalTasks} tasks` : "No tasks"}
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+        <div>
+          <h1 className="text-2xl font-semibold text-[#0F172A]">My Workspace</h1>
+          <p className="text-sm text-[#475569] mt-1">
+            Review your assigned tasks, leave overview, and quick actions.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link to="/employee/qr-attendance" className="z-btn z-btn-secondary">
+            Mark Attendance
+          </Link>
+          <Link to="/employee/leaves" className="z-btn z-btn-primary">
+            Request Leave
+          </Link>
+        </div>
+      </div>
 
-        <div className="p-5">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-            Active Tasks
-          </p>
-          <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#14191F]">
+      {/* Summary Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {productivity && (
+          <>
+            <div className="z-panel p-5">
+              <p className="text-xs font-medium text-[#475569]">Completion Rate</p>
+              <p className="text-2xl font-semibold text-[#047857] mt-2 tabular-nums">
+                {productivity.productivityScore}%
+              </p>
+              <p className="text-xs text-[#475569] mt-2">
+                Task completion ratio
+              </p>
+            </div>
+
+            <div className="z-panel p-5">
+              <p className="text-xs font-medium text-[#475569]">Completed Tasks</p>
+              <p className="text-2xl font-semibold text-[#0F172A] mt-2 tabular-nums">
+                {productivity.completedTasks}
+              </p>
+              <p className="text-xs text-[#475569] mt-2 tabular-nums">
+                Out of {productivity.totalTasks} assigned
+              </p>
+            </div>
+          </>
+        )}
+
+        <div className="z-panel p-5">
+          <p className="text-xs font-medium text-[#475569]">In Progress</p>
+          <p className="text-2xl font-semibold text-[#1D4ED8] mt-2 tabular-nums">
             {inProgressTasks}
           </p>
-          <p className="mt-1 text-xs text-[#5D6775]">
-            {assignedTasks} awaiting start
-          </p>
+          <p className="text-xs text-[#475569] mt-2">{assignedTasks} not started</p>
         </div>
 
-        <div className="p-5">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-            Leaves Taken
-          </p>
-          <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#14191F]">
-            {leaveSummary ? leaveSummary.totalTaken : 0}
-          </p>
-          <p className="mt-1 text-xs text-[#5D6775]">
-            {leaveSummary ? `${leaveSummary.pendingCount} pending approval` : "Up to date"}
-          </p>
-        </div>
+        {leaveSummary ? (
+          <Link to="/employee/leaves" className="z-panel p-5 hover:border-[#1D4ED8] transition-colors block">
+            <p className="text-xs font-medium text-[#475569]">Leave Overview</p>
+            <p className="text-2xl font-semibold text-[#0F172A] mt-2 tabular-nums">
+              {leaveSummary.totalTaken} days
+            </p>
+            <p className="text-xs text-[#1D4ED8] mt-2 tabular-nums">
+              {leaveSummary.pendingCount} pending requests →
+            </p>
+          </Link>
+        ) : myPerformance ? (
+          <Link to="/employee/leaderboard" className="z-panel p-5 hover:border-[#1D4ED8] transition-colors block">
+            <p className="text-xs font-medium text-[#475569]">Monthly Score</p>
+            <p className="text-2xl font-semibold text-[#0F172A] mt-2 tabular-nums">
+              {myPerformance.record?.finalScore?.toFixed(0)} pts
+            </p>
+            <p className="text-xs text-[#047857] mt-2 tabular-nums">
+              Rank #{myPerformance.rank} →
+            </p>
+          </Link>
+        ) : (
+          <Link to="/employee/qr-attendance" className="z-panel p-5 hover:border-[#1D4ED8] transition-colors block">
+            <p className="text-xs font-medium text-[#475569]">Attendance</p>
+            <p className="text-lg font-semibold text-[#0F172A] mt-2">Daily Check-In</p>
+            <p className="text-xs text-[#1D4ED8] mt-2">Open check-in →</p>
+          </Link>
+        )}
+      </div>
+
+      {/* Quick Actions */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Link
+          to="/employee/payroll"
+          className="z-panel p-4 hover:border-[#1D4ED8] transition-colors flex items-center justify-between gap-3"
+        >
+          <div>
+            <h2 className="text-sm font-semibold text-[#0F172A]">Payslips</h2>
+            <p className="text-xs text-[#475569] mt-0.5">Salary breakdowns &amp; PDFs</p>
+          </div>
+          <span className="text-sm font-medium text-[#1D4ED8]">Open →</span>
+        </Link>
 
         <Link
           to="/employee/leaderboard"
-          className="block p-5 transition-colors hover:bg-[#F7F7F5]"
+          className="z-panel p-4 hover:border-[#1D4ED8] transition-colors flex items-center justify-between gap-3"
         >
-          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-            Monthly Rank
-          </p>
-          <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#14191F]">
-            {myPerformance?.rank ? `#${myPerformance.rank}` : "—"}
-          </p>
-          <p className="mt-1 text-xs text-[#0F4C45] hover:underline">
-            {myPerformance?.record?.finalScore != null
-              ? `${myPerformance.record.finalScore.toFixed(0)} pts · View leaderboard →`
-              : "View leaderboard →"}
-          </p>
+          <div>
+            <h2 className="text-sm font-semibold text-[#0F172A]">Performance</h2>
+            <p className="text-xs text-[#475569] mt-0.5">
+              {myPerformance?.rank ? `Current rank #${myPerformance.rank}` : "Monthly scorecard"}
+            </p>
+          </div>
+          <span className="text-sm font-medium text-[#1D4ED8]">Open →</span>
+        </Link>
+
+        <Link
+          to="/employee/chat"
+          className="z-panel p-4 hover:border-[#1D4ED8] transition-colors flex items-center justify-between gap-3"
+        >
+          <div>
+            <h2 className="text-sm font-semibold text-[#0F172A]">Team Messages</h2>
+            <p className="text-xs text-[#475569] mt-0.5">Connect with peers or HR</p>
+          </div>
+          <span className="text-sm font-medium text-[#1D4ED8]">Open →</span>
+        </Link>
+
+        <Link
+          to="/employee/report-abuse"
+          className="z-panel p-4 hover:border-[#1D4ED8] transition-colors flex items-center justify-between gap-3"
+        >
+          <div>
+            <h2 className="text-sm font-semibold text-[#0F172A]">Confidential Support</h2>
+            <p className="text-xs text-[#475569] mt-0.5">Raise a workplace concern</p>
+          </div>
+          <span className="text-sm font-medium text-[#1D4ED8]">Open →</span>
         </Link>
       </div>
 
-      {/* Tasks Table */}
+      {/* My Tasks Table */}
       <section className="z-panel overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E3DE] px-6 py-4">
+        <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-heading text-base font-semibold text-[#14191F]">
-              Assigned Tasks
-            </h2>
-            <p className="mt-0.5 text-xs text-[#5D6775]">
-              {totalTasks} total · {completedTasks} completed · {inProgressTasks} in progress
+            <h2 className="text-base font-semibold text-[#0F172A]">My Tasks</h2>
+            <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+              {totalTasks} assigned task{totalTasks !== 1 ? "s" : ""}
             </p>
           </div>
-
           <div className="flex items-center gap-2">
-            <span className="z-badge z-badge-success">{completedTasks} done</span>
-            <span className="z-badge z-badge-info">{inProgressTasks} active</span>
+            <span className="z-badge z-badge-success tabular-nums">{completedTasks} completed</span>
+            <span className="z-badge z-badge-info tabular-nums">{inProgressTasks} active</span>
           </div>
         </div>
 
-        <div className="z-table-wrap">
+        <div className="overflow-x-auto">
           <table className="z-table">
             <thead>
               <tr>
@@ -208,9 +269,9 @@ function EmployeeDashboard() {
                 tasks.map((task) => (
                   <tr key={task._id}>
                     <td>
-                      <p className="font-medium text-[#14191F]">{task.title}</p>
+                      <p className="font-medium text-[#0F172A]">{task.title}</p>
                       {task.description && (
-                        <p className="mt-0.5 line-clamp-1 text-xs text-[#5D6775]">
+                        <p className="text-xs text-[#475569] mt-0.5 line-clamp-1">
                           {task.description}
                         </p>
                       )}
@@ -220,25 +281,33 @@ function EmployeeDashboard() {
                         {task.status}
                       </span>
                     </td>
-                    <td className="w-48">
-                      <select
-                        value={task.status}
-                        onChange={(e) => updateStatus(task._id, e.target.value)}
-                        disabled={updatingTaskId === task._id}
-                        aria-label={`Update status for ${task.title}`}
-                        className="z-select py-1.5 text-xs"
-                      >
-                        <option value="Assigned">Assigned</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Completed">Completed</option>
-                      </select>
+                    <td>
+                      <div className="flex items-center gap-2">
+                        <label htmlFor={`task-status-${task._id}`} className="sr-only">
+                          Update status for {task.title}
+                        </label>
+                        <select
+                          id={`task-status-${task._id}`}
+                          value={task.status}
+                          onChange={(e) => updateStatus(task._id, e.target.value)}
+                          disabled={updatingTaskId === task._id}
+                          className="z-input max-w-[180px] py-1.5 min-h-[38px]"
+                        >
+                          <option value="Assigned">Assigned</option>
+                          <option value="In Progress">In Progress</option>
+                          <option value="Completed">Completed</option>
+                        </select>
+                        {updatingTaskId === task._id && (
+                          <span className="text-xs text-[#475569]">Saving...</span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={3} className="py-12 text-center text-sm text-[#5D6775]">
-                    No tasks have been assigned to you yet.
+                  <td colSpan="3" className="text-center py-10 text-sm text-[#475569]">
+                    No tasks assigned to you yet.
                   </td>
                 </tr>
               )}
@@ -246,42 +315,6 @@ function EmployeeDashboard() {
           </table>
         </div>
       </section>
-
-      {/* Secondary Links Strip */}
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Link
-          to="/employee/payroll"
-          className="z-panel flex items-center justify-between p-4 transition-colors hover:border-[#0F4C45]"
-        >
-          <div>
-            <p className="text-sm font-semibold text-[#14191F]">Payslips</p>
-            <p className="text-xs text-[#5D6775]">View salary breakdowns & PDFs</p>
-          </div>
-          <span className="text-sm text-[#0F4C45]">→</span>
-        </Link>
-
-        <Link
-          to="/employee/chat"
-          className="z-panel flex items-center justify-between p-4 transition-colors hover:border-[#0F4C45]"
-        >
-          <div>
-            <p className="text-sm font-semibold text-[#14191F]">Team Chat</p>
-            <p className="text-xs text-[#5D6775]">Message colleagues or HR</p>
-          </div>
-          <span className="text-sm text-[#0F4C45]">→</span>
-        </Link>
-
-        <Link
-          to="/employee/report-abuse"
-          className="z-panel flex items-center justify-between p-4 transition-colors hover:border-[#0F4C45]"
-        >
-          <div>
-            <p className="text-sm font-semibold text-[#14191F]">Report an Issue</p>
-            <p className="text-xs text-[#5D6775]">Confidential workplace reporting</p>
-          </div>
-          <span className="text-sm text-[#0F4C45]">→</span>
-        </Link>
-      </div>
     </div>
   );
 }

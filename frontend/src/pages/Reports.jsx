@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { format } from "date-fns";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
+import { format } from "date-fns";
 
 const getUserIdFromStorage = () => {
   const stored = localStorage.getItem("userId");
   if (stored) return stored;
-  const token = localStorage.getItem("token") || localStorage.getItem("employeeToken");
+  const token =
+    localStorage.getItem("token") || localStorage.getItem("employeeToken");
   if (!token) return "";
   try {
     const payload = JSON.parse(atob(token.split(".")[1]));
@@ -24,6 +24,20 @@ const getIsAdminFromStorage = () => {
 
 const getReportUserId = (value) => (value?._id || value || "").toString();
 
+const STATUS_CONFIG = {
+  pending: { label: "Pending", cls: "z-badge z-badge-warn" },
+  under_review: { label: "Under Review", cls: "z-badge z-badge-info" },
+  resolved: { label: "Resolved", cls: "z-badge z-badge-success" },
+  dismissed: { label: "Dismissed", cls: "z-badge z-badge-error" },
+};
+
+const SEVERITY_CONFIG = {
+  low: { label: "Low", cls: "z-badge z-badge-success" },
+  medium: { label: "Medium", cls: "z-badge z-badge-warn" },
+  high: { label: "High", cls: "z-badge z-badge-warn" },
+  critical: { label: "Critical", cls: "z-badge z-badge-error" },
+};
+
 const EMPTY_FORM = {
   reportedUserId: "",
   reason: "",
@@ -34,19 +48,6 @@ const EMPTY_FORM = {
 };
 
 const EMPTY_UPDATE = { status: "", reviewNotes: "", resolution: "" };
-
-const statusBadge = (status) => {
-  if (status === "resolved") return "z-badge z-badge-success";
-  if (status === "under_review") return "z-badge z-badge-info";
-  if (status === "dismissed") return "z-badge z-badge-danger";
-  return "z-badge z-badge-warning";
-};
-
-const severityBadge = (severity) => {
-  if (severity === "critical" || severity === "high") return "z-badge z-badge-danger";
-  if (severity === "medium") return "z-badge z-badge-warning";
-  return "z-badge z-badge-success";
-};
 
 const Reports = () => {
   const navigate = useNavigate();
@@ -117,10 +118,9 @@ const Reports = () => {
 
   const createReport = async () => {
     if (isAdmin) {
-      setError("Admins are not allowed to file reports.");
+      setError("Admins cannot file employee reports.");
       return;
     }
-
     setIsSubmitting(true);
     setError("");
     try {
@@ -143,10 +143,9 @@ const Reports = () => {
 
   const updateReportStatus = async (reportId, overridePayload) => {
     if (!canUpdateStatus(selectedReport)) {
-      setError("You can update only reports filed by you.");
+      setError("You can only update reports filed by you.");
       return;
     }
-
     setIsSubmitting(true);
     setError("");
     try {
@@ -167,10 +166,11 @@ const Reports = () => {
     activeTab === "employee-filed"
       ? reports
       : activeTab === "my-reports"
-      ? myReports
-      : reportsAgainstMe;
+        ? myReports
+        : reportsAgainstMe;
 
-  const totalReports = stats?.statusStats?.reduce((a, s) => a + s.count, 0) ?? 0;
+  const totalReports =
+    stats?.statusStats?.reduce((a, s) => a + s.count, 0) ?? 0;
 
   const tabs = isAdmin
     ? [
@@ -186,92 +186,116 @@ const Reports = () => {
     const rid = getReportUserId(report.reportedBy);
     if (rid === currentUserId?.toString()) return "You";
     if (report.anonymous && !isAdmin) return "Anonymous";
-    return report.reportedBy?.name || (report.anonymous ? "Anonymous" : "N/A");
+    return report.reportedBy?.name || "Anonymous";
   };
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Governance"
-        title="Workplace Reports"
-        description={
-          isAdmin
-            ? "Review and investigate submitted employee incident reports."
-            : "Submit confidential workplace incident reports and track status updates."
-        }
-        actions={
-          !isAdmin && (
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="z-btn z-btn-primary z-btn-sm"
-            >
-              + New Report
-            </button>
-          )
-        }
-      />
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+        <div>
+          <h1 className="text-2xl font-semibold text-[#0F172A]">
+            {isAdmin ? "Workplace Reports" : "Confidential Support"}
+          </h1>
+          <p className="text-sm text-[#475569] mt-1">
+            {isAdmin
+              ? "Review and track submitted workplace concerns responsibly."
+              : "Raise workplace concerns confidentially or track your submitted reports."}
+          </p>
+        </div>
 
+        {!isAdmin && (
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="z-btn z-btn-primary self-start sm:self-auto"
+          >
+            + File a Report
+          </button>
+        )}
+      </div>
+
+      {/* Stats */}
       {isAdmin && stats && (
-        <div className="z-panel mb-6 grid grid-cols-2 divide-y divide-[#E2E3DE] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <div className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Total</p>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums">{totalReports}</p>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="z-panel p-4">
+            <p className="text-xs font-medium text-[#475569]">Total Reports</p>
+            <p className="text-2xl font-semibold text-[#0F172A] mt-1 tabular-nums">
+              {totalReports}
+            </p>
           </div>
-          <div className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Pending</p>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#854D0E]">
+          <div className="z-panel p-4">
+            <p className="text-xs font-medium text-[#475569]">Pending</p>
+            <p className="text-2xl font-semibold text-[#B45309] mt-1 tabular-nums">
               {stats.statusStats.find((s) => s._id === "pending")?.count || 0}
             </p>
           </div>
-          <div className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Under Review</p>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#1E4E79]">
+          <div className="z-panel p-4">
+            <p className="text-xs font-medium text-[#475569]">Under Review</p>
+            <p className="text-2xl font-semibold text-[#1D4ED8] mt-1 tabular-nums">
               {stats.statusStats.find((s) => s._id === "under_review")?.count || 0}
             </p>
           </div>
-          <div className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Resolved</p>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#0F5E3C]">
+          <div className="z-panel p-4">
+            <p className="text-xs font-medium text-[#475569]">Resolved</p>
+            <p className="text-2xl font-semibold text-[#047857] mt-1 tabular-nums">
               {stats.statusStats.find((s) => s._id === "resolved")?.count || 0}
             </p>
           </div>
         </div>
       )}
 
-      <div className="z-panel overflow-hidden">
-        <div className="flex flex-wrap gap-1 border-b border-[#E2E3DE] bg-[#F7F7F5] px-4 pt-3">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`-mb-px flex items-center gap-2 rounded-t-md border px-4 py-2 text-sm font-medium ${
-                activeTab === t.id
-                  ? "border-[#E2E3DE] border-b-white bg-white text-[#0F4C45]"
-                  : "border-transparent text-[#5D6775] hover:text-[#14191F]"
-              }`}
-            >
-              <span>{t.label}</span>
-              <span className="font-mono text-xs text-[#5D6775]">{t.count}</span>
-            </button>
-          ))}
+      {/* Tabs + Table */}
+      <section className="z-panel overflow-hidden">
+        <div
+          className="flex border-b border-[#E2E8F0] bg-[#F1F5F9] px-4 pt-2 gap-1"
+          role="tablist"
+        >
+          {tabs.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(t.id)}
+                className={`px-4 py-2.5 text-sm font-medium rounded-t-lg border-b-2 inline-flex items-center gap-2 min-h-[42px] ${
+                  active
+                    ? "border-[#1D4ED8] text-[#1D4ED8] bg-white"
+                    : "border-transparent text-[#475569] hover:text-[#0F172A]"
+                }`}
+              >
+                <span>{t.label}</span>
+                <span className="text-xs px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] tabular-nums">
+                  {t.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {loadError && (
-          <div className="m-4 rounded-md border border-[#F8C4C4] bg-[#FEF2F2] px-4 py-2.5 text-sm text-[#991B1B]">
+          <div
+            role="alert"
+            className="m-5 p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-sm text-[#B91C1C]"
+          >
             {loadError}
           </div>
         )}
 
-        <div className="z-table-wrap">
+        <div className="overflow-x-auto">
           {isLoading ? (
-            <div className="p-12 text-center text-sm text-[#5D6775]">Loading reports...</div>
+            <p className="py-12 text-center text-sm text-[#475569]">
+              Loading reports...
+            </p>
           ) : displayReports.length === 0 ? (
-            <div className="p-12 text-center text-sm text-[#5D6775]">
-              {activeTab === "my-reports"
-                ? "You have not filed any reports yet."
-                : "No reports in this queue."}
+            <div className="py-12 text-center px-4">
+              <p className="text-sm font-medium text-[#0F172A]">No reports found</p>
+              <p className="text-xs text-[#475569] mt-1">
+                {activeTab === "my-reports"
+                  ? "You have not submitted any reports."
+                  : "No entries to display."}
+              </p>
             </div>
           ) : (
             <table className="z-table">
@@ -279,7 +303,7 @@ const Reports = () => {
                 <tr>
                   <th>Date</th>
                   <th>Reported Person</th>
-                  <th>Reason</th>
+                  <th>Category</th>
                   <th>Severity</th>
                   <th>Status</th>
                   <th>Reporter</th>
@@ -287,79 +311,99 @@ const Reports = () => {
                 </tr>
               </thead>
               <tbody>
-                {displayReports.map((report) => (
-                  <tr key={report._id}>
-                    <td className="font-mono text-xs text-[#4A5562]">
-                      {report.createdAt && !isNaN(new Date(report.createdAt))
-                        ? format(new Date(report.createdAt), "MMM d, yyyy")
-                        : "—"}
-                    </td>
-                    <td className="font-medium text-[#14191F]">
-                      {report.reportedUser?.name || "Unknown"}
-                    </td>
-                    <td className="capitalize text-[#4A5562]">
-                      {report.reason?.replace(/_/g, " ")}
-                    </td>
-                    <td>
-                      <span className={`${severityBadge(report.severity)} capitalize`}>
-                        {report.severity}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`${statusBadge(report.status)} capitalize`}>
-                        {report.status?.replace(/_/g, " ")}
-                      </span>
-                    </td>
-                    <td className="text-sm text-[#4A5562]">{reporterLabel(report)}</td>
-                    <td className="text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedReport(report);
-                          setUpdateData(EMPTY_UPDATE);
-                          setError("");
-                          setShowViewModal(true);
-                        }}
-                        className="z-btn z-btn-secondary z-btn-sm"
-                      >
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {displayReports.map((report) => {
+                  const sev = SEVERITY_CONFIG[report.severity] || {
+                    label: report.severity,
+                    cls: "z-badge z-badge-neutral",
+                  };
+                  const st = STATUS_CONFIG[report.status] || {
+                    label: report.status,
+                    cls: "z-badge z-badge-neutral",
+                  };
+
+                  return (
+                    <tr key={report._id}>
+                      <td className="tabular-nums text-[#475569]">
+                        {report.createdAt && !isNaN(new Date(report.createdAt))
+                          ? format(new Date(report.createdAt), "MMM d, yyyy")
+                          : "—"}
+                      </td>
+                      <td className="font-medium text-[#0F172A]">
+                        {report.reportedUser?.name || "Unknown"}
+                      </td>
+                      <td className="capitalize">
+                        {report.reason?.replace(/_/g, " ")}
+                      </td>
+                      <td>
+                        <span className={sev.cls}>{sev.label}</span>
+                      </td>
+                      <td>
+                        <span className={st.cls}>{st.label}</span>
+                      </td>
+                      <td className="text-[#475569]">{reporterLabel(report)}</td>
+                      <td className="text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedReport(report);
+                            setUpdateData(EMPTY_UPDATE);
+                            setError("");
+                            setShowViewModal(true);
+                          }}
+                          className="z-btn z-btn-secondary min-h-[36px] text-xs"
+                        >
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
         </div>
-      </div>
+      </section>
 
       {/* Create Report Modal */}
       {showCreateModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowCreateModal(false);
-              setError("");
-            }
-          }}
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-report-title"
         >
-          <div className="z-panel max-h-[90vh] w-full max-w-lg overflow-y-auto p-6">
-            <h2 className="font-heading text-lg font-semibold text-[#14191F]">
-              File Incident Report
-            </h2>
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-center justify-between">
+              <h2 id="create-report-title" className="text-base font-semibold text-[#0F172A]">
+                Submit Confidential Report
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateModal(false);
+                  setError("");
+                }}
+                aria-label="Close modal"
+                className="w-9 h-9 rounded-lg text-[#475569] hover:bg-white flex items-center justify-center"
+              >
+                ×
+              </button>
+            </div>
 
-            <div className="mt-4 space-y-4">
+            <div className="p-6 space-y-4">
               <div>
-                <label className="z-label">Report Against *</label>
+                <label htmlFor="rep-target" className="z-label">
+                  Person involved <span className="text-[#B91C1C]">*</span>
+                </label>
                 <select
+                  id="rep-target"
                   value={formData.reportedUserId}
                   onChange={(e) =>
                     setFormData((p) => ({ ...p, reportedUserId: e.target.value }))
                   }
-                  className="z-select"
+                  className="z-input"
                 >
-                  <option value="">Select employee...</option>
+                  <option value="">Select team member...</option>
                   {employees.map((emp) => (
                     <option key={emp._id} value={emp._id}>
                       {emp.name}
@@ -368,15 +412,20 @@ const Reports = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="z-label">Reason *</label>
+                  <label htmlFor="rep-reason" className="z-label">
+                    Category <span className="text-[#B91C1C]">*</span>
+                  </label>
                   <select
+                    id="rep-reason"
                     value={formData.reason}
-                    onChange={(e) => setFormData((p) => ({ ...p, reason: e.target.value }))}
-                    className="z-select"
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, reason: e.target.value }))
+                    }
+                    className="z-input"
                   >
-                    <option value="">Select reason...</option>
+                    <option value="">Select category...</option>
                     <option value="misconduct">Misconduct</option>
                     <option value="harassment">Harassment</option>
                     <option value="performance">Performance Issues</option>
@@ -387,11 +436,16 @@ const Reports = () => {
                 </div>
 
                 <div>
-                  <label className="z-label">Severity</label>
+                  <label htmlFor="rep-severity" className="z-label">
+                    Severity
+                  </label>
                   <select
+                    id="rep-severity"
                     value={formData.severity}
-                    onChange={(e) => setFormData((p) => ({ ...p, severity: e.target.value }))}
-                    className="z-select"
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, severity: e.target.value }))
+                    }
+                    className="z-input"
                   >
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
@@ -402,24 +456,31 @@ const Reports = () => {
               </div>
 
               <div>
-                <label className="z-label">Description *</label>
+                <label htmlFor="rep-desc" className="z-label">
+                  Description <span className="text-[#B91C1C]">*</span>
+                </label>
                 <textarea
+                  id="rep-desc"
                   value={formData.description}
-                  onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+                  onChange={(e) =>
+                    setFormData((p) => ({ ...p, description: e.target.value }))
+                  }
                   rows={4}
-                  placeholder="Provide factual details of the incident..."
-                  className="z-textarea"
+                  placeholder="Provide factual context about what occurred..."
+                  className="z-input min-h-[100px]"
                 />
               </div>
 
               <div>
-                <label className="z-label">Supporting Evidence (optional)</label>
+                <label htmlFor="rep-evidence" className="z-label">
+                  Supporting document (optional)
+                </label>
                 <input
+                  id="rep-evidence"
                   type="file"
                   accept="image/*,.pdf"
-                  className="z-input"
                   onChange={(e) => {
-                    const file = e.target.files?.[0];
+                    const file = e.target.files[0];
                     if (!file) return;
                     const reader = new FileReader();
                     reader.onloadend = () => {
@@ -431,38 +492,44 @@ const Reports = () => {
                     };
                     reader.readAsDataURL(file);
                   }}
+                  className="z-input py-2"
                 />
                 {formData.evidence.length > 0 && (
-                  <p className="mt-1 text-xs text-[#0F5E3C]">
+                  <p className="text-xs text-[#047857] mt-1.5">
                     Attached: {formData.evidence[0].name}
                   </p>
                 )}
               </div>
 
-              <label className="flex items-center gap-2.5 text-sm text-[#4A5562]">
+              <label className="flex items-center gap-2.5 text-sm text-[#1E293B] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={formData.anonymous}
-                  onChange={(e) => setFormData((p) => ({ ...p, anonymous: e.target.checked }))}
-                  className="h-4 w-4 accent-[#0F4C45]"
+                  onChange={(e) =>
+                    setFormData((p) => ({ ...p, anonymous: e.target.checked }))
+                  }
+                  className="w-4 h-4 accent-[#1D4ED8]"
                 />
-                <span>Submit anonymously (omits your identity)</span>
+                <span>Submit anonymously (omit my identity)</span>
               </label>
 
               {error && (
-                <p className="rounded-md border border-[#F8C4C4] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
+                <p
+                  role="alert"
+                  className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#B91C1C]"
+                >
                   {error}
                 </p>
               )}
 
-              <div className="flex justify-end gap-2 border-t border-[#ECECE8] pt-4">
+              <div className="flex justify-end gap-3 pt-3 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => {
                     setShowCreateModal(false);
                     setError("");
                   }}
-                  className="z-btn z-btn-secondary z-btn-sm"
+                  className="z-btn z-btn-secondary"
                 >
                   Cancel
                 </button>
@@ -475,7 +542,7 @@ const Reports = () => {
                     !formData.description ||
                     isSubmitting
                   }
-                  className="z-btn z-btn-primary z-btn-sm"
+                  className="z-btn z-btn-primary"
                 >
                   {isSubmitting ? "Submitting..." : "Submit Report"}
                 </button>
@@ -491,20 +558,25 @@ const Reports = () => {
         (() => {
           const reporterId = getReportUserId(selectedReport.reportedBy);
           const isOwner = reporterId === currentUserId?.toString();
+          const st = STATUS_CONFIG[selectedReport.status] || {
+            label: selectedReport.status,
+            cls: "z-badge z-badge-neutral",
+          };
+          const sev = SEVERITY_CONFIG[selectedReport.severity] || {
+            label: selectedReport.severity,
+            cls: "z-badge z-badge-neutral",
+          };
 
           return (
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) {
-                  setShowViewModal(false);
-                  setError("");
-                }
-              }}
+              className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="view-report-title"
             >
-              <div className="z-panel max-h-[90vh] w-full max-w-xl overflow-y-auto p-6">
-                <div className="flex items-center justify-between border-b border-[#ECECE8] pb-4">
-                  <h2 className="font-heading text-lg font-semibold text-[#14191F]">
+              <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-xl max-h-[90vh] overflow-y-auto">
+                <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-center justify-between">
+                  <h2 id="view-report-title" className="text-base font-semibold text-[#0F172A]">
                     Report Details
                   </h2>
                   <button
@@ -513,142 +585,120 @@ const Reports = () => {
                       setShowViewModal(false);
                       setError("");
                     }}
-                    className="z-btn z-btn-ghost z-btn-sm"
+                    aria-label="Close modal"
+                    className="w-9 h-9 rounded-lg text-[#475569] hover:bg-white flex items-center justify-center"
                   >
-                    Close
+                    ×
                   </button>
                 </div>
 
-                <div className="mt-4 space-y-4 text-sm">
+                <div className="p-6 space-y-5 text-sm">
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                        Date Filed
-                      </p>
-                      <p className="mt-1 font-mono text-xs text-[#14191F]">
-                        {selectedReport.createdAt && !isNaN(new Date(selectedReport.createdAt))
+                      <p className="text-xs text-[#475569]">Date Filed</p>
+                      <p className="font-medium text-[#0F172A] mt-0.5 tabular-nums">
+                        {selectedReport.createdAt &&
+                        !isNaN(new Date(selectedReport.createdAt))
                           ? format(new Date(selectedReport.createdAt), "MMM d, yyyy · HH:mm")
                           : "—"}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                        Status
-                      </p>
-                      <div className="mt-1">
-                        <span className={`${statusBadge(selectedReport.status)} capitalize`}>
-                          {selectedReport.status?.replace(/_/g, " ")}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4 border-t border-[#ECECE8] pt-4">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                        Filed By
-                      </p>
-                      <p className="mt-1 text-[#14191F]">{reporterLabel(selectedReport)}</p>
+                      <p className="text-xs text-[#475569]">Status</p>
+                      <span className={`${st.cls} mt-1`}>{st.label}</span>
                     </div>
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                        Reported Person
+                      <p className="text-xs text-[#475569]">Filed By</p>
+                      <p className="font-medium text-[#0F172A] mt-0.5">
+                        {reporterLabel(selectedReport)}
                       </p>
-                      <p className="mt-1 font-medium text-[#14191F]">
+                    </div>
+                    <div>
+                      <p className="text-xs text-[#475569]">Reported Person</p>
+                      <p className="font-medium text-[#0F172A] mt-0.5">
                         {selectedReport.reportedUser?.name || "Unknown"}
                       </p>
                     </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4 border-t border-[#ECECE8] pt-4">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                        Reason
-                      </p>
-                      <p className="mt-1 capitalize text-[#14191F]">
+                      <p className="text-xs text-[#475569]">Category</p>
+                      <p className="font-medium text-[#0F172A] capitalize mt-0.5">
                         {selectedReport.reason?.replace(/_/g, " ")}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                        Severity
-                      </p>
-                      <div className="mt-1">
-                        <span className={`${severityBadge(selectedReport.severity)} capitalize`}>
-                          {selectedReport.severity}
-                        </span>
-                      </div>
+                      <p className="text-xs text-[#475569]">Severity</p>
+                      <span className={`${sev.cls} mt-1`}>{sev.label}</span>
                     </div>
                   </div>
 
-                  <div className="border-t border-[#ECECE8] pt-4">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                      Description
-                    </p>
-                    <p className="mt-1 leading-relaxed text-[#14191F]">
+                  <div className="pt-4 border-t border-[#E2E8F0]">
+                    <p className="text-xs text-[#475569] mb-1">Description</p>
+                    <p className="text-[#1E293B] leading-relaxed whitespace-pre-wrap">
                       {selectedReport.description}
                     </p>
                   </div>
 
                   {selectedReport.evidence?.length > 0 && (
-                    <div className="border-t border-[#ECECE8] pt-4">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                        Evidence
-                      </p>
-                      <div className="mt-2 space-y-2">
-                        {selectedReport.evidence.map((item, idx) =>
-                          item.url?.startsWith("data:image") || item.type === "image" ? (
-                            <img
-                              key={idx}
-                              src={item.url}
-                              alt="Evidence"
-                              className="max-h-60 rounded border border-[#E2E3DE] object-contain"
-                            />
-                          ) : (
-                            <div
-                              key={idx}
-                              className="flex items-center justify-between rounded border border-[#E2E3DE] bg-[#F7F7F5] p-3"
-                            >
-                              <span className="text-xs font-medium text-[#14191F]">
-                                {item.name || "Document (PDF)"}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const w = window.open();
-                                  w?.document.write(
+                    <div className="pt-4 border-t border-[#E2E8F0] space-y-2">
+                      <p className="text-xs text-[#475569]">Supporting Attachments</p>
+                      {selectedReport.evidence.map((item, idx) =>
+                        item.url?.startsWith("data:image") || item.type === "image" ? (
+                          <img
+                            key={idx}
+                            src={item.url}
+                            alt="Supporting evidence"
+                            className="max-w-full rounded-lg border border-[#E2E8F0]"
+                          />
+                        ) : (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]"
+                          >
+                            <span className="text-sm font-medium text-[#0F172A]">
+                              {item.name || "Attached PDF"}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const w = window.open();
+                                if (w) {
+                                  w.document.write(
                                     `<iframe src="${item.url}" style="width:100%;height:100vh;border:none;"></iframe>`
                                   );
-                                }}
-                                className="z-btn z-btn-secondary z-btn-sm"
-                              >
-                                View PDF
-                              </button>
-                            </div>
-                          )
-                        )}
-                      </div>
+                                }
+                              }}
+                              className="z-btn z-btn-secondary min-h-[36px] text-xs"
+                            >
+                              View PDF
+                            </button>
+                          </div>
+                        )
+                      )}
                     </div>
                   )}
 
                   {selectedReport.reviewedBy && (
-                    <div className="space-y-2 border-t border-[#ECECE8] pt-4">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                        Resolution Notes
+                    <div className="pt-4 border-t border-[#E2E8F0] space-y-2">
+                      <p className="text-xs text-[#475569]">
+                        Reviewed by{" "}
+                        <span className="font-medium text-[#0F172A]">
+                          {selectedReport.reviewedBy?.name}
+                        </span>
                       </p>
-                      <p className="text-xs text-[#4A5562]">
-                        Reviewed by: {selectedReport.reviewedBy?.name}
-                      </p>
-                      {selectedReport.reviewNotes && <p>{selectedReport.reviewNotes}</p>}
-                      {selectedReport.resolution && <p>{selectedReport.resolution}</p>}
+                      {selectedReport.reviewNotes && (
+                        <p className="text-sm text-[#1E293B]">{selectedReport.reviewNotes}</p>
+                      )}
+                      {selectedReport.resolution && (
+                        <p className="text-sm text-[#047857]">{selectedReport.resolution}</p>
+                      )}
                     </div>
                   )}
 
                   {!isAdmin && isOwner && (
-                    <div className="space-y-3 border-t border-[#ECECE8] pt-4">
+                    <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
                       <div className="flex items-center justify-between">
-                        <h3 className="font-heading text-sm font-semibold text-[#14191F]">
-                          Update Report
+                        <h3 className="text-sm font-semibold text-[#0F172A]">
+                          Update Status
                         </h3>
                         {selectedReport.status !== "resolved" && (
                           <button
@@ -660,69 +710,95 @@ const Reports = () => {
                                 resolution: "Settled",
                               })
                             }
-                            className="z-btn z-btn-secondary z-btn-sm"
+                            className="z-btn z-btn-emerald min-h-[36px] text-xs"
                           >
                             Mark Resolved
                           </button>
                         )}
                       </div>
 
-                      <select
-                        value={updateData.status}
-                        onChange={(e) =>
-                          setUpdateData((p) => ({ ...p, status: e.target.value }))
-                        }
-                        className="z-select"
-                      >
-                        <option value="">Select new status...</option>
-                        <option value="resolved">Resolved</option>
-                      </select>
+                      <div>
+                        <label htmlFor="upd-rep-status" className="z-label">Status</label>
+                        <select
+                          id="upd-rep-status"
+                          value={updateData.status}
+                          onChange={(e) =>
+                            setUpdateData((p) => ({ ...p, status: e.target.value }))
+                          }
+                          className="z-input"
+                        >
+                          <option value="">Select status...</option>
+                          <option value="resolved">Resolved</option>
+                        </select>
+                      </div>
 
-                      <textarea
-                        value={updateData.reviewNotes}
-                        onChange={(e) =>
-                          setUpdateData((p) => ({ ...p, reviewNotes: e.target.value }))
-                        }
-                        rows={2}
-                        placeholder="Notes..."
-                        className="z-textarea"
-                      />
+                      <div>
+                        <label htmlFor="upd-rep-notes" className="z-label">Notes</label>
+                        <textarea
+                          id="upd-rep-notes"
+                          value={updateData.reviewNotes}
+                          onChange={(e) =>
+                            setUpdateData((p) => ({ ...p, reviewNotes: e.target.value }))
+                          }
+                          rows={2}
+                          className="z-input min-h-[72px]"
+                        />
+                      </div>
 
-                      <textarea
-                        value={updateData.resolution}
-                        onChange={(e) =>
-                          setUpdateData((p) => ({ ...p, resolution: e.target.value }))
-                        }
-                        rows={2}
-                        placeholder="Resolution summary..."
-                        className="z-textarea"
-                      />
+                      <div>
+                        <label htmlFor="upd-rep-res" className="z-label">Resolution</label>
+                        <textarea
+                          id="upd-rep-res"
+                          value={updateData.resolution}
+                          onChange={(e) =>
+                            setUpdateData((p) => ({ ...p, resolution: e.target.value }))
+                          }
+                          rows={2}
+                          className="z-input min-h-[72px]"
+                        />
+                      </div>
 
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={() => updateReportStatus(selectedReport._id)}
                           disabled={!updateData.status || isSubmitting}
-                          className="z-btn z-btn-primary z-btn-sm"
+                          className="z-btn z-btn-primary flex-1"
                         >
-                          {isSubmitting ? "Updating..." : "Update Report"}
+                          {isSubmitting ? "Updating..." : "Save Update"}
                         </button>
                         <button
                           type="button"
                           onClick={() => navigate("/employee/chat")}
-                          className="z-btn z-btn-secondary z-btn-sm"
+                          className="z-btn z-btn-secondary flex-1"
                         >
-                          Open Team Chat
+                          Open Messages
                         </button>
                       </div>
                     </div>
                   )}
 
                   {error && (
-                    <p className="rounded-md border border-[#F8C4C4] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
+                    <p
+                      role="alert"
+                      className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-xs text-[#B91C1C]"
+                    >
                       {error}
                     </p>
                   )}
+
+                  <div className="pt-4 border-t border-[#E2E8F0] flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowViewModal(false);
+                        setError("");
+                      }}
+                      className="z-btn z-btn-secondary"
+                    >
+                      Close
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

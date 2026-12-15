@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
 
 export default function AdminPayroll() {
   const [employees, setEmployees] = useState([]);
@@ -36,15 +35,15 @@ export default function AdminPayroll() {
   const handleSaveStructure = async (employeeId, form) => {
     try {
       await API.post("/payroll/structure", { employeeId, ...form });
-      alert("Salary structure saved");
+      alert("Salary structure saved.");
       fetchData();
     } catch {
-      alert("Error saving salary structure");
+      alert("Error saving salary structure.");
     }
   };
 
   const handleGenerate = async () => {
-    if (!window.confirm(`Generate payroll for ${genMonth}/${genYear}?`)) return;
+    if (!window.confirm(`Generate monthly payroll for ${genMonth}/${genYear}?`)) return;
     try {
       const res = await API.post("/payroll/generate", { month: genMonth, year: genYear });
       alert(res.data.message);
@@ -55,12 +54,12 @@ export default function AdminPayroll() {
   };
 
   const handleMarkPaid = async (id) => {
-    if (!window.confirm("Confirm payment?")) return;
+    if (!window.confirm("Mark this payroll entry as paid?")) return;
     try {
       await API.patch(`/payroll/${id}/mark-paid`);
       fetchData();
     } catch {
-      alert("Error updating status");
+      alert("Error updating payout status");
     }
   };
 
@@ -75,74 +74,88 @@ export default function AdminPayroll() {
   ];
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Compensation"
-        title="Payroll Management"
-        description="Configure salary structures, generate monthly payroll, and record payouts."
-      />
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+        <div>
+          <h1 className="text-2xl font-semibold text-[#0F172A]">Payroll</h1>
+          <p className="text-sm text-[#475569] mt-1">
+            Configure salary components, prepare monthly payroll, and record payouts.
+          </p>
+        </div>
+        <p className="text-xs text-[#475569]">
+          {new Date().toLocaleDateString("en-IN", {
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          })}
+        </p>
+      </div>
 
       {loading ? (
-        <div className="flex min-h-[40vh] items-center justify-center">
+        <div className="min-h-[50vh] flex items-center justify-center">
           <div className="text-center">
-            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#E2E3DE] border-t-[#0F4C45]" />
-            <p className="mt-3 text-sm text-[#4A5562]">Loading payroll system...</p>
+            <div className="w-10 h-10 border-2 border-[#E2E8F0] border-t-[#1D4ED8] rounded-full animate-spin mx-auto" />
+            <p className="mt-3 text-sm text-[#475569]">Loading payroll...</p>
           </div>
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* Summary Strip */}
-          <div className="z-panel grid grid-cols-1 divide-y divide-[#E2E3DE] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-                Employees Configured
-              </p>
-              <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#14191F]">
-                {structures.length} <span className="text-sm font-normal text-[#5D6775]">/ {employees.length}</span>
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="z-panel p-5">
+              <p className="text-xs font-medium text-[#475569]">Employees</p>
+              <p className="text-2xl font-semibold text-[#0F172A] mt-1 tabular-nums">
+                {employees.length}
               </p>
             </div>
-            <div className="p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-                Payrolls Generated
-              </p>
-              <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#14191F]">
+            <div className="z-panel p-5">
+              <p className="text-xs font-medium text-[#475569]">Payrolls Processed</p>
+              <p className="text-2xl font-semibold text-[#1D4ED8] mt-1 tabular-nums">
                 {payrolls.length}
               </p>
             </div>
-            <div className="p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-                Paid Cycles
-              </p>
-              <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#0F5E3C]">
-                {paidCount}{payrolls.length > 0 ? ` / ${payrolls.length}` : ""}
+            <div className="z-panel p-5">
+              <p className="text-xs font-medium text-[#475569]">Marked as Paid</p>
+              <p className="text-2xl font-semibold text-[#047857] mt-1 tabular-nums">
+                {paidCount}
+                {payrolls.length > 0 && (
+                  <span className="text-sm font-normal text-[#475569] ml-1">
+                    / {payrolls.length}
+                  </span>
+                )}
               </p>
             </div>
           </div>
 
-          {/* Tab Container */}
-          <div className="z-panel overflow-hidden">
-            <div className="flex flex-wrap gap-1 border-b border-[#E2E3DE] bg-[#F7F7F5] px-4 pt-3" role="tablist">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`-mb-px rounded-t-md border px-4 py-2 text-sm font-medium transition-colors ${
-                    activeTab === tab.id
-                      ? "border-[#E2E3DE] border-b-white bg-white text-[#0F4C45]"
-                      : "border-transparent text-[#5D6775] hover:text-[#14191F]"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+          <section className="z-panel overflow-hidden">
+            <div
+              className="flex flex-wrap border-b border-[#E2E8F0] bg-[#F1F5F9] px-4 pt-2 gap-1"
+              role="tablist"
+            >
+              {tabs.map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`px-4 py-2.5 text-sm font-medium rounded-t-lg border-b-2 transition-colors min-h-[42px] ${
+                      active
+                        ? "border-[#1D4ED8] text-[#1D4ED8] bg-white"
+                        : "border-transparent text-[#475569] hover:text-[#0F172A]"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="p-6">
               {activeTab === "structures" && (
-                <div className="z-table-wrap">
+                <div className="overflow-x-auto">
                   <table className="z-table">
                     <thead>
                       <tr>
@@ -157,7 +170,9 @@ export default function AdminPayroll() {
                     </thead>
                     <tbody>
                       {employees.map((emp) => {
-                        const struct = structures.find((s) => s.employeeId?._id === emp._id) || {
+                        const struct = structures.find(
+                          (s) => s.employeeId?._id === emp._id
+                        ) || {
                           basic: 0,
                           hra: 0,
                           allowances: 0,
@@ -175,7 +190,7 @@ export default function AdminPayroll() {
                       })}
                       {employees.length === 0 && (
                         <tr>
-                          <td colSpan={7} className="py-12 text-center text-sm text-[#5D6775]">
+                          <td colSpan="7" className="text-center py-10 text-sm text-[#475569]">
                             No employees found.
                           </td>
                         </tr>
@@ -188,49 +203,51 @@ export default function AdminPayroll() {
               {activeTab === "generate" && (
                 <div className="max-w-md space-y-4">
                   <div>
-                    <h2 className="font-heading text-base font-semibold text-[#14191F]">
-                      Run Monthly Payroll Batch
+                    <h2 className="text-base font-semibold text-[#0F172A]">
+                      Prepare Monthly Payroll
                     </h2>
-                    <p className="mt-1 text-sm text-[#4A5562]">
-                      Calculates gross salary, statutory tax, PF, and pro-rata Leave Without Pay deductions.
+                    <p className="text-sm text-[#475569] mt-0.5">
+                      Select the pay period to compute monthly salary statements.
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label htmlFor="pay-month" className="z-label">
-                        Month
-                      </label>
-                      <select
-                        id="pay-month"
-                        className="z-select"
-                        value={genMonth}
-                        onChange={(e) => setGenMonth(Number(e.target.value))}
-                      >
-                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
-                          <option key={m} value={m}>
-                            {new Date(2000, m - 1, 1).toLocaleString("default", { month: "long" })}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label htmlFor="pay-year" className="z-label">
-                        Year
-                      </label>
-                      <input
-                        id="pay-year"
-                        type="number"
-                        className="z-input"
-                        value={genYear}
-                        onChange={(e) => setGenYear(Number(e.target.value))}
-                      />
-                    </div>
+                  <div>
+                    <label htmlFor="pay-month" className="z-label">
+                      Month
+                    </label>
+                    <select
+                      id="pay-month"
+                      className="z-input"
+                      value={genMonth}
+                      onChange={(e) => setGenMonth(Number(e.target.value))}
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
+                        <option key={m} value={m}>
+                          {new Date(2000, m - 1, 1).toLocaleString("default", {
+                            month: "long",
+                          })}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
-                  <div className="rounded-md border border-[#BFDBEE] bg-[#EFF6FB] p-3.5 text-xs leading-relaxed text-[#1E4E79]">
-                    LWP Deduction = (Gross / 30) × Approved LWP Days. Already generated payroll entries for the same period are automatically skipped.
+                  <div>
+                    <label htmlFor="pay-year" className="z-label">
+                      Year
+                    </label>
+                    <input
+                      id="pay-year"
+                      type="number"
+                      className="z-input tabular-nums"
+                      value={genYear}
+                      onChange={(e) => setGenYear(Number(e.target.value))}
+                    />
+                  </div>
+
+                  <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg p-3.5 text-xs text-[#1D4ED8] leading-relaxed">
+                    Monthly pay combines configured salary components with
+                    recorded attendance, statutory deductions, and approved
+                    unpaid leave days.
                   </div>
 
                   <button
@@ -238,7 +255,7 @@ export default function AdminPayroll() {
                     onClick={handleGenerate}
                     className="z-btn z-btn-primary w-full"
                   >
-                    Generate Payroll Batch
+                    Generate Monthly Payroll
                   </button>
                 </div>
               )}
@@ -246,29 +263,29 @@ export default function AdminPayroll() {
               {activeTab === "records" && (
                 <div className="space-y-5">
                   {payrolls.length > 0 && (
-                    <div className="grid grid-cols-1 gap-4 rounded-md border border-[#E2E3DE] bg-[#F7F7F5] p-4 sm:grid-cols-3">
-                      <div>
-                        <p className="text-xs text-[#5D6775]">Total Gross</p>
-                        <p className="font-heading mt-0.5 text-lg font-semibold tabular-nums text-[#14191F]">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
+                        <p className="text-xs text-[#475569]">Total Gross</p>
+                        <p className="text-lg font-semibold text-[#0F172A] mt-0.5 tabular-nums">
                           ₹{totalGross.toLocaleString("en-IN")}
                         </p>
                       </div>
-                      <div>
-                        <p className="text-xs text-[#5D6775]">Total Net Payable</p>
-                        <p className="font-heading mt-0.5 text-lg font-semibold tabular-nums text-[#0F5E3C]">
+                      <div className="p-4 bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg">
+                        <p className="text-xs text-[#047857]">Total Net Pay</p>
+                        <p className="text-lg font-semibold text-[#047857] mt-0.5 tabular-nums">
                           ₹{totalNet.toLocaleString("en-IN")}
                         </p>
                       </div>
-                      <div>
-                        <p className="text-xs text-[#5D6775]">Total Deductions</p>
-                        <p className="font-heading mt-0.5 text-lg font-semibold tabular-nums text-[#991B1B]">
+                      <div className="p-4 bg-[#FEF2F2] border border-[#FECACA] rounded-lg">
+                        <p className="text-xs text-[#B91C1C]">Total Deductions</p>
+                        <p className="text-lg font-semibold text-[#B91C1C] mt-0.5 tabular-nums">
                           ₹{(totalGross - totalNet).toLocaleString("en-IN")}
                         </p>
                       </div>
                     </div>
                   )}
 
-                  <div className="z-table-wrap">
+                  <div className="overflow-x-auto">
                     <table className="z-table">
                       <thead>
                         <tr>
@@ -278,13 +295,13 @@ export default function AdminPayroll() {
                           <th>Gross</th>
                           <th>Deductions</th>
                           <th>Net Pay</th>
-                          <th className="text-right">Status</th>
+                          <th>Status</th>
                         </tr>
                       </thead>
                       <tbody>
                         {payrolls.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="py-12 text-center text-sm text-[#5D6775]">
+                            <td colSpan="7" className="text-center py-10 text-sm text-[#475569]">
                               No payroll records generated yet.
                             </td>
                           </tr>
@@ -292,41 +309,45 @@ export default function AdminPayroll() {
                           payrolls.map((p) => (
                             <tr key={p._id}>
                               <td>
-                                <p className="font-medium text-[#14191F]">
+                                <p className="font-medium text-[#0F172A]">
                                   {p.employeeId?.name || "Unknown"}
                                 </p>
-                                <p className="text-xs text-[#5D6775]">
+                                <p className="text-xs text-[#475569]">
                                   {p.employeeId?.department}
                                 </p>
                               </td>
-                              <td className="font-mono text-xs text-[#4A5562]">
-                                {String(p.month).padStart(2, "0")}/{p.year}
+                              <td className="tabular-nums">
+                                <span className="z-badge z-badge-neutral">
+                                  {String(p.month).padStart(2, "0")}/{p.year}
+                                </span>
                               </td>
-                              <td className="font-mono text-xs text-[#4A5562]">
-                                {p.presentDays}/{p.workingDays}d
+                              <td className="text-xs tabular-nums">
+                                <p className="font-medium text-[#0F172A]">
+                                  {p.presentDays} / {p.workingDays} days
+                                </p>
                                 {p.LWP_days > 0 && (
-                                  <span className="ml-2 text-[#991B1B]">
-                                    (LWP: {p.LWP_days})
-                                  </span>
+                                  <p className="text-[#B91C1C] mt-0.5">
+                                    Unpaid leave: {p.LWP_days}d
+                                  </p>
                                 )}
                               </td>
-                              <td className="font-mono tabular-nums text-[#14191F]">
+                              <td className="tabular-nums">
                                 ₹{p.grossSalary?.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                               </td>
-                              <td className="font-mono tabular-nums text-[#991B1B]">
+                              <td className="text-[#B91C1C] tabular-nums">
                                 −₹{p.totalDeductions?.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                               </td>
-                              <td className="font-mono font-semibold tabular-nums text-[#0F5E3C]">
+                              <td className="font-semibold text-[#047857] tabular-nums">
                                 ₹{p.netSalary?.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                               </td>
-                              <td className="text-right">
+                              <td>
                                 {p.status === "Paid" ? (
                                   <span className="z-badge z-badge-success">Paid</span>
                                 ) : (
                                   <button
                                     type="button"
                                     onClick={() => handleMarkPaid(p._id)}
-                                    className="z-btn z-btn-secondary z-btn-sm"
+                                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] hover:bg-[#DBEAFE] min-h-[36px]"
                                   >
                                     Mark Paid
                                   </button>
@@ -341,8 +362,8 @@ export default function AdminPayroll() {
                 </div>
               )}
             </div>
-          </div>
-        </div>
+          </section>
+        </>
       )}
     </div>
   );
@@ -357,51 +378,59 @@ function StructureRow({ employee, initial, onSave }) {
     pf: initial.pf || 0,
   });
 
+  const inputClass =
+    "z-input py-1.5 min-h-[36px] min-w-[90px] tabular-nums";
+
   return (
     <tr>
-      <td className="font-medium text-[#14191F]">{employee.name}</td>
-      <td className="w-28">
+      <td className="font-medium text-[#0F172A]">{employee.name}</td>
+      <td>
         <input
           type="number"
           min="0"
-          className="z-input py-1.5 font-mono text-xs"
+          aria-label={`Basic salary for ${employee.name}`}
+          className={inputClass}
           value={form.basic}
           onChange={(e) => setForm({ ...form, basic: Number(e.target.value) })}
         />
       </td>
-      <td className="w-28">
+      <td>
         <input
           type="number"
           min="0"
-          className="z-input py-1.5 font-mono text-xs"
+          aria-label={`HRA for ${employee.name}`}
+          className={inputClass}
           value={form.hra}
           onChange={(e) => setForm({ ...form, hra: Number(e.target.value) })}
         />
       </td>
-      <td className="w-28">
+      <td>
         <input
           type="number"
           min="0"
-          className="z-input py-1.5 font-mono text-xs"
+          aria-label={`Allowances for ${employee.name}`}
+          className={inputClass}
           value={form.allowances}
           onChange={(e) => setForm({ ...form, allowances: Number(e.target.value) })}
         />
       </td>
-      <td className="w-24">
+      <td>
         <input
           type="number"
           min="0"
           max="100"
-          className="z-input py-1.5 font-mono text-xs"
+          aria-label={`Tax percentage for ${employee.name}`}
+          className="z-input py-1.5 min-h-[36px] min-w-[70px] tabular-nums"
           value={form.taxPercent}
           onChange={(e) => setForm({ ...form, taxPercent: Number(e.target.value) })}
         />
       </td>
-      <td className="w-28">
+      <td>
         <input
           type="number"
           min="0"
-          className="z-input py-1.5 font-mono text-xs"
+          aria-label={`PF for ${employee.name}`}
+          className={inputClass}
           value={form.pf}
           onChange={(e) => setForm({ ...form, pf: Number(e.target.value) })}
         />
@@ -410,7 +439,7 @@ function StructureRow({ employee, initial, onSave }) {
         <button
           type="button"
           onClick={() => onSave(employee._id, form)}
-          className="z-btn z-btn-primary z-btn-sm"
+          className="z-btn z-btn-primary min-h-[36px] text-xs"
         >
           Save
         </button>

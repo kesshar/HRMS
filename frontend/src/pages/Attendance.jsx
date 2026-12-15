@@ -1,8 +1,16 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
+import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
+
+const STATUS_BADGE = {
+  present: "z-badge z-badge-success",
+  absent: "z-badge z-badge-error",
+  late: "z-badge z-badge-warn",
+  half_day: "z-badge z-badge-warn",
+  holiday: "z-badge z-badge-info",
+  leave: "z-badge z-badge-neutral",
+};
 
 const Attendance = () => {
   const [attendance, setAttendance] = useState([]);
@@ -46,12 +54,12 @@ const Attendance = () => {
     }
   };
 
-  const fetchMyAttendance = async () => {
+  const fetchMyAttendance = async (page = currentPage) => {
     try {
       const startDate = format(subMonths(new Date(), 1), "yyyy-MM-dd");
       const endDate = format(new Date(), "yyyy-MM-dd");
       const response = await API.get(
-        `/attendance/my-attendance?startDate=${startDate}&endDate=${endDate}`
+        `/attendance/my-attendance?startDate=${startDate}&endDate=${endDate}&page=${page}`
       );
       setAttendance(response.data.attendance || []);
       setTotalPages(response.data.totalPages || 1);
@@ -60,12 +68,12 @@ const Attendance = () => {
     }
   };
 
-  const fetchAllAttendance = async () => {
+  const fetchAllAttendance = async (page = currentPage) => {
     try {
       const startDate = format(subMonths(new Date(), 1), "yyyy-MM-dd");
       const endDate = format(new Date(), "yyyy-MM-dd");
       const response = await API.get(
-        `/attendance/all?startDate=${startDate}&endDate=${endDate}`
+        `/attendance/all?startDate=${startDate}&endDate=${endDate}&page=${page}`
       );
       setAttendance(response.data.attendance || []);
       setTotalPages(response.data.totalPages || 1);
@@ -97,27 +105,30 @@ const Attendance = () => {
   };
 
   useEffect(() => {
-    const userRole = localStorage.getItem("userRole")?.toUpperCase();
-    const admin = userRole === "ADMIN" || userRole === "HR";
-    const initTimer = setTimeout(() => {
-      setIsAdmin(admin);
-      fetchTodayAttendance();
-      fetchMyAttendance();
-      if (admin) {
+    const init = async () => {
+      const userRole = localStorage.getItem("userRole")?.toUpperCase();
+      const adminFlag = userRole === "ADMIN" || userRole === "HR";
+      setIsAdmin(adminFlag);
+
+      await fetchTodayAttendance();
+      if (adminFlag) {
         fetchEmployees();
-        fetchAllAttendance();
+        fetchAllAttendance(1);
         fetchStats();
+      } else {
+        fetchMyAttendance(1);
       }
       getLocation();
-    }, 0);
-    return () => clearTimeout(initTimer);
+    };
+    init();
   }, []);
 
   const checkIn = async () => {
     try {
       await API.post("/attendance/check-in", location);
       fetchTodayAttendance();
-      fetchMyAttendance();
+      if (isAdmin) fetchAllAttendance();
+      else fetchMyAttendance();
     } catch (error) {
       console.error("Error checking in:", error);
     }
@@ -127,23 +138,25 @@ const Attendance = () => {
     try {
       await API.post("/attendance/check-out", location);
       fetchTodayAttendance();
-      fetchMyAttendance();
+      if (isAdmin) fetchAllAttendance();
+      else fetchMyAttendance();
     } catch (error) {
       console.error("Error checking out:", error);
     }
   };
 
-  const addManualAttendance = async () => {
+  const addManualAttendance = async (e) => {
+    e.preventDefault();
     try {
-      await API.post("/attendance/manual", {
+      const data = {
         employeeId: selectedEmployee,
         date: selectedDate,
         checkInTime,
         checkOutTime,
         status,
         notes,
-      });
-
+      };
+      await API.post("/attendance/manual", data);
       setShowManualModal(false);
       setSelectedEmployee("");
       setSelectedDate("");
@@ -157,120 +170,143 @@ const Attendance = () => {
     }
   };
 
-  const statusBadge = (s) => {
-    if (s === "present") return "z-badge z-badge-success";
-    if (s === "absent") return "z-badge z-badge-danger";
-    if (s === "late" || s === "half_day") return "z-badge z-badge-warning";
-    return "z-badge z-badge-info";
+  const handlePageChange = (nextPage) => {
+    setCurrentPage(nextPage);
+    if (isAdmin) fetchAllAttendance(nextPage);
+    else fetchMyAttendance(nextPage);
   };
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Attendance"
-        title="Attendance Management"
-        description="Inspect check-in logs and record manual attendance entries."
-        actions={
-          isAdmin && (
-            <>
-              <Link to="/admin/qr-attendance" className="z-btn z-btn-secondary z-btn-sm">
-                Attendance Window
-              </Link>
-              <button
-                type="button"
-                onClick={() => setShowManualModal(true)}
-                className="z-btn z-btn-primary z-btn-sm"
-              >
-                + Manual Entry
-              </button>
-            </>
-          )
-        }
-      />
-
-      {/* Today's Card */}
-      <div className="z-panel mb-6 flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center">
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
         <div>
-          <h2 className="font-heading text-base font-semibold text-[#14191F]">
-            Today&apos;s Attendance
-          </h2>
-          {todayAttendance ? (
-            <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
-              <span className={statusBadge(todayAttendance.status)}>
-                {todayAttendance.status.replace("_", " ")}
-              </span>
-              {todayAttendance.checkIn && (
-                <span className="font-mono text-xs text-[#4A5562]">
-                  In: {format(new Date(todayAttendance.checkIn.time), "HH:mm")}
-                </span>
-              )}
-              {todayAttendance.checkOut && (
-                <span className="font-mono text-xs text-[#4A5562]">
-                  Out: {format(new Date(todayAttendance.checkOut.time), "HH:mm")}
-                </span>
-              )}
-              {todayAttendance.totalHours > 0 && (
-                <span className="font-mono text-xs text-[#14191F]">
-                  {todayAttendance.totalHours}h total
-                </span>
-              )}
-            </div>
-          ) : (
-            <p className="mt-1 text-sm text-[#5D6775]">No attendance recorded for today.</p>
-          )}
+          <h1 className="text-2xl font-semibold text-[#0F172A]">Attendance</h1>
+          <p className="text-sm text-[#475569] mt-1">
+            Review daily attendance logs, work hours, and manual adjustments.
+          </p>
         </div>
 
-        <div className="flex gap-2">
-          {(!todayAttendance || !todayAttendance.checkIn) && (
-            <button type="button" onClick={checkIn} className="z-btn z-btn-primary z-btn-sm">
-              Check In
-            </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isAdmin && (
+            <Link to="/admin/qr-attendance" className="z-btn z-btn-secondary">
+              Daily Check-In
+            </Link>
           )}
-          {todayAttendance?.checkIn && !todayAttendance?.checkOut && (
-            <button type="button" onClick={checkOut} className="z-btn z-btn-danger z-btn-sm">
-              Check Out
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowManualModal(true)}
+              className="z-btn z-btn-primary"
+            >
+              + Add Manual Entry
             </button>
           )}
         </div>
       </div>
 
-      {/* Stats Strip */}
+      {/* Today's Status */}
+      <section className="z-panel p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {todayAttendance ? (
+          <>
+            <div className="flex flex-wrap items-center gap-6">
+              <div>
+                <p className="text-xs font-medium text-[#475569]">Today&apos;s Status</p>
+                <span
+                  className={`${
+                    STATUS_BADGE[todayAttendance.status] || "z-badge z-badge-neutral"
+                  } mt-1 capitalize`}
+                >
+                  {(todayAttendance.status || "").replace("_", " ")}
+                </span>
+              </div>
+              {todayAttendance.checkIn && (
+                <div>
+                  <p className="text-xs font-medium text-[#475569]">Check In</p>
+                  <p className="text-sm font-semibold text-[#0F172A] tabular-nums mt-0.5">
+                    {format(new Date(todayAttendance.checkIn.time), "HH:mm")}
+                  </p>
+                </div>
+              )}
+              {todayAttendance.checkOut && (
+                <div>
+                  <p className="text-xs font-medium text-[#475569]">Check Out</p>
+                  <p className="text-sm font-semibold text-[#0F172A] tabular-nums mt-0.5">
+                    {format(new Date(todayAttendance.checkOut.time), "HH:mm")}
+                  </p>
+                </div>
+              )}
+              {todayAttendance.totalHours > 0 && (
+                <div>
+                  <p className="text-xs font-medium text-[#475569]">Total Hours</p>
+                  <p className="text-sm font-semibold text-[#0F172A] tabular-nums mt-0.5">
+                    {todayAttendance.totalHours}h
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-2.5">
+              {!todayAttendance.checkIn && (
+                <button type="button" onClick={checkIn} className="z-btn z-btn-emerald">
+                  Check In
+                </button>
+              )}
+              {todayAttendance.checkIn && !todayAttendance.checkOut && (
+                <button type="button" onClick={checkOut} className="z-btn z-btn-danger">
+                  Check Out
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-[#475569]">No attendance entry recorded for today.</p>
+            <button type="button" onClick={checkIn} className="z-btn z-btn-emerald">
+              Check In
+            </button>
+          </>
+        )}
+      </section>
+
+      {/* Monthly Stats */}
       {isAdmin && stats && (
-        <div className="z-panel mb-6 grid grid-cols-2 divide-y divide-[#E2E3DE] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <div className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Total Days</p>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums">{stats.totalDays}</p>
-          </div>
-          <div className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Present</p>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#0F5E3C]">
-              {stats.stats.find((s) => s._id === "present")?.count || 0}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="z-panel p-4">
+            <p className="text-xs font-medium text-[#475569]">Recorded Entries</p>
+            <p className="text-2xl font-semibold text-[#0F172A] mt-1 tabular-nums">
+              {stats.totalDays}
             </p>
           </div>
-          <div className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Late</p>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#854D0E]">
-              {stats.stats.find((s) => s._id === "late")?.count || 0}
+          <div className="z-panel p-4">
+            <p className="text-xs font-medium text-[#475569]">Present</p>
+            <p className="text-2xl font-semibold text-[#047857] mt-1 tabular-nums">
+              {stats.stats?.find((s) => s._id === "present")?.count || 0}
             </p>
           </div>
-          <div className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Absent</p>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#991B1B]">
-              {stats.stats.find((s) => s._id === "absent")?.count || 0}
+          <div className="z-panel p-4">
+            <p className="text-xs font-medium text-[#475569]">Late</p>
+            <p className="text-2xl font-semibold text-[#B45309] mt-1 tabular-nums">
+              {stats.stats?.find((s) => s._id === "late")?.count || 0}
+            </p>
+          </div>
+          <div className="z-panel p-4">
+            <p className="text-xs font-medium text-[#475569]">Absent</p>
+            <p className="text-2xl font-semibold text-[#B91C1C] mt-1 tabular-nums">
+              {stats.stats?.find((s) => s._id === "absent")?.count || 0}
             </p>
           </div>
         </div>
       )}
 
       {/* Attendance Table */}
-      <div className="z-panel overflow-hidden">
-        <div className="border-b border-[#E2E3DE] px-6 py-4">
-          <h2 className="font-heading text-base font-semibold text-[#14191F]">
-            {isAdmin ? "Organization Attendance Log" : "My Attendance History"}
+      <section className="z-panel overflow-hidden">
+        <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0]">
+          <h2 className="text-base font-semibold text-[#0F172A]">
+            {isAdmin ? "Team Attendance Records" : "My Attendance History"}
           </h2>
         </div>
 
-        <div className="z-table-wrap">
+        <div className="overflow-x-auto">
           <table className="z-table">
             <thead>
               <tr>
@@ -284,104 +320,123 @@ const Attendance = () => {
               </tr>
             </thead>
             <tbody>
-              {attendance.map((record) => (
-                <tr key={record._id}>
-                  {isAdmin && (
-                    <td className="font-medium text-[#14191F]">
-                      {record.employee?.name || "Unknown"}
-                    </td>
-                  )}
-                  <td className="font-mono text-xs text-[#4A5562]">
-                    {record.date && !isNaN(new Date(record.date))
-                      ? format(new Date(record.date), "MMM dd, yyyy")
-                      : "—"}
-                  </td>
-                  <td className="font-mono text-xs text-[#14191F]">
-                    {record.checkIn?.time && !isNaN(new Date(record.checkIn.time))
-                      ? format(new Date(record.checkIn.time), "HH:mm")
-                      : "—"}
-                  </td>
-                  <td className="font-mono text-xs text-[#14191F]">
-                    {record.checkOut?.time && !isNaN(new Date(record.checkOut.time))
-                      ? format(new Date(record.checkOut.time), "HH:mm")
-                      : "—"}
-                  </td>
-                  <td className="font-mono text-xs text-[#4A5562]">
-                    {record.totalHours ? `${record.totalHours}h` : "—"}
-                  </td>
-                  <td>
-                    <span className={`${statusBadge(record.status)} capitalize`}>
-                      {record.status.replace("_", " ")}
-                    </span>
-                  </td>
-                  {isAdmin && (
-                    <td>
-                      {record.manualEntry ? (
-                        <span className="z-badge z-badge-warning">Manual</span>
-                      ) : (
-                        <span className="text-xs text-[#5D6775]">System</span>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              ))}
-              {attendance.length === 0 && (
+              {attendance.length === 0 ? (
                 <tr>
-                  <td colSpan={isAdmin ? 7 : 5} className="py-10 text-center text-sm text-[#5D6775]">
-                    No attendance records found.
+                  <td colSpan={isAdmin ? 7 : 5} className="text-center py-10 text-sm text-[#475569]">
+                    No attendance records found for this period.
                   </td>
                 </tr>
+              ) : (
+                attendance.map((record) => (
+                  <tr key={record._id}>
+                    {isAdmin && (
+                      <td>
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] flex items-center justify-center text-xs font-semibold flex-shrink-0">
+                            {record.employee?.name?.charAt(0)?.toUpperCase() || "?"}
+                          </div>
+                          <span className="font-medium text-[#0F172A]">
+                            {record.employee?.name || "Unknown"}
+                          </span>
+                        </div>
+                      </td>
+                    )}
+                    <td className="tabular-nums">
+                      {record.date && !isNaN(new Date(record.date))
+                        ? format(new Date(record.date), "MMM dd, yyyy")
+                        : "—"}
+                    </td>
+                    <td className="tabular-nums">
+                      {record.checkIn?.time && !isNaN(new Date(record.checkIn.time))
+                        ? format(new Date(record.checkIn.time), "HH:mm")
+                        : "—"}
+                    </td>
+                    <td className="tabular-nums">
+                      {record.checkOut?.time && !isNaN(new Date(record.checkOut.time))
+                        ? format(new Date(record.checkOut.time), "HH:mm")
+                        : "—"}
+                    </td>
+                    <td className="tabular-nums">
+                      {record.totalHours ? `${record.totalHours}h` : "—"}
+                    </td>
+                    <td>
+                      <span
+                        className={`${
+                          STATUS_BADGE[record.status] || "z-badge z-badge-neutral"
+                        } capitalize`}
+                      >
+                        {(record.status || "").replace("_", " ")}
+                      </span>
+                    </td>
+                    {isAdmin && (
+                      <td>
+                        {record.manualEntry ? (
+                          <span className="z-badge z-badge-warn">Manual</span>
+                        ) : (
+                          <span className="text-xs text-[#475569]">Standard</span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
 
         {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-[#E2E3DE] px-6 py-3 text-xs">
+          <div className="px-5 py-4 border-t border-[#E2E8F0] flex items-center justify-between">
             <button
               type="button"
-              onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+              onClick={() => handlePageChange(Math.max(currentPage - 1, 1))}
               disabled={currentPage === 1}
-              className="z-btn z-btn-secondary z-btn-sm"
+              className="z-btn z-btn-secondary min-h-[36px]"
             >
               Previous
             </button>
-            <span className="text-[#5D6775]">
+            <span className="text-xs font-medium text-[#475569] tabular-nums">
               Page {currentPage} of {totalPages}
             </span>
             <button
               type="button"
-              onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+              onClick={() => handlePageChange(Math.min(currentPage + 1, totalPages))}
               disabled={currentPage === totalPages}
-              className="z-btn z-btn-secondary z-btn-sm"
+              className="z-btn z-btn-secondary min-h-[36px]"
             >
               Next
             </button>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Manual Entry Modal */}
       {showManualModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowManualModal(false);
-          }}
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="manual-att-title"
         >
-          <div className="z-panel w-full max-w-md p-6">
-            <h3 className="font-heading text-lg font-semibold text-[#14191F]">
-              Add Manual Attendance
-            </h3>
-            <div className="mt-4 space-y-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0]">
+              <h2 id="manual-att-title" className="text-base font-semibold text-[#0F172A]">
+                Add Manual Attendance Entry
+              </h2>
+            </div>
+
+            <form onSubmit={addManualAttendance} className="p-6 space-y-4">
               <div>
-                <label className="z-label">Employee</label>
+                <label htmlFor="man-emp" className="z-label">
+                  Employee
+                </label>
                 <select
+                  id="man-emp"
+                  required
                   value={selectedEmployee}
                   onChange={(e) => setSelectedEmployee(e.target.value)}
-                  className="z-select"
+                  className="z-input"
                 >
-                  <option value="">Select Employee</option>
+                  <option value="">Select employee</option>
                   {employees.map((employee) => (
                     <option key={employee._id} value={employee._id}>
                       {employee.name}
@@ -391,8 +446,12 @@ const Attendance = () => {
               </div>
 
               <div>
-                <label className="z-label">Date</label>
+                <label htmlFor="man-date" className="z-label">
+                  Date
+                </label>
                 <input
+                  id="man-date"
+                  required
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
@@ -400,10 +459,13 @@ const Attendance = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="z-label">Check In</label>
+                  <label htmlFor="man-in" className="z-label">
+                    Check In
+                  </label>
                   <input
+                    id="man-in"
                     type="datetime-local"
                     value={checkInTime}
                     onChange={(e) => setCheckInTime(e.target.value)}
@@ -411,8 +473,11 @@ const Attendance = () => {
                   />
                 </div>
                 <div>
-                  <label className="z-label">Check Out</label>
+                  <label htmlFor="man-out" className="z-label">
+                    Check Out
+                  </label>
                   <input
+                    id="man-out"
                     type="datetime-local"
                     value={checkOutTime}
                     onChange={(e) => setCheckOutTime(e.target.value)}
@@ -422,11 +487,14 @@ const Attendance = () => {
               </div>
 
               <div>
-                <label className="z-label">Status</label>
+                <label htmlFor="man-status" className="z-label">
+                  Status
+                </label>
                 <select
+                  id="man-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
-                  className="z-select"
+                  className="z-input"
                 >
                   <option value="present">Present</option>
                   <option value="absent">Absent</option>
@@ -438,34 +506,36 @@ const Attendance = () => {
               </div>
 
               <div>
-                <label className="z-label">Notes</label>
+                <label htmlFor="man-notes" className="z-label">
+                  Notes
+                </label>
                 <textarea
+                  id="man-notes"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  rows={3}
-                  className="z-textarea"
-                  placeholder="Optional reason for manual regularization..."
+                  rows={2}
+                  className="z-input min-h-[72px]"
+                  placeholder="Optional reason or note..."
                 />
               </div>
-            </div>
 
-            <div className="mt-5 flex justify-end gap-2 border-t border-[#ECECE8] pt-4">
-              <button
-                type="button"
-                onClick={() => setShowManualModal(false)}
-                className="z-btn z-btn-secondary z-btn-sm"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={addManualAttendance}
-                disabled={!selectedEmployee || !selectedDate}
-                className="z-btn z-btn-primary z-btn-sm"
-              >
-                Add Entry
-              </button>
-            </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setShowManualModal(false)}
+                  className="z-btn z-btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!selectedEmployee || !selectedDate}
+                  className="z-btn z-btn-primary"
+                >
+                  Save Entry
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

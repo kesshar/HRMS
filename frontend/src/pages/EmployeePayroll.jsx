@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from "react";
-import html2pdf from "html2pdf.js";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
+import html2pdf from "html2pdf.js";
 
 export default function EmployeePayroll() {
   const [payrolls, setPayrolls] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedSlip, setSelectedSlip] = useState(null);
+
   const slipRef = useRef(null);
 
   useEffect(() => {
@@ -27,13 +27,14 @@ export default function EmployeePayroll() {
 
   const handleDownloadPDF = () => {
     const element = slipRef.current;
-    if (!element || !selectedSlip) return;
+    if (!element) return;
 
     const pdfStyles = `
       * { color-scheme: light !important; font-family: Arial, sans-serif !important; }
-      .text-brand { color: #0f4c45 !important; }
-      .text-gray-900 { color: #14191f !important; }
-      .border-brand { border-color: #0f4c45 !important; }
+      .pdf-accent { color: #1D4ED8 !important; }
+      .pdf-dark { color: #0F172A !important; }
+      .pdf-green { color: #047857 !important; }
+      .pdf-red { color: #B91C1C !important; }
     `;
 
     const opt = {
@@ -44,7 +45,9 @@ export default function EmployeePayroll() {
         scale: 2,
         useCORS: true,
         onclone: (clonedDoc) => {
-          const externalStyles = clonedDoc.querySelectorAll('link[rel="stylesheet"], style');
+          const externalStyles = clonedDoc.querySelectorAll(
+            'link[rel="stylesheet"], style'
+          );
           externalStyles.forEach((s) => s.remove());
 
           const style = clonedDoc.createElement("style");
@@ -52,15 +55,18 @@ export default function EmployeePayroll() {
           clonedDoc.head.appendChild(style);
 
           const allElements = clonedDoc.getElementsByTagName("*");
-          for (let i = 0; i < allElements.length; i++) {
+          for (let i = 0; i < allElements.length; i += 1) {
             const el = allElements[i];
             const inlineStyle = el.getAttribute("style");
-            if (inlineStyle && (inlineStyle.includes("oklch") || inlineStyle.includes("color-mix"))) {
+            if (
+              inlineStyle &&
+              (inlineStyle.includes("oklch") || inlineStyle.includes("color-mix"))
+            ) {
               el.setAttribute(
                 "style",
                 inlineStyle
-                  .replace(/oklch\([^)]+\)/g, "#0f4c45")
-                  .replace(/color-mix\([^)]+\)/g, "#0f4c45")
+                  .replace(/oklch\([^)]+\)/g, "#1D4ED8")
+                  .replace(/color-mix\([^)]+\)/g, "#1D4ED8")
               );
             }
           }
@@ -73,235 +79,225 @@ export default function EmployeePayroll() {
   };
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Attendance & Pay"
-        title="My Payslips"
-        description="Inspect monthly salary statements and export downloadable PDFs."
-      />
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="pb-5 border-b border-[#E2E8F0]">
+        <h1 className="text-2xl font-semibold text-[#0F172A]">My Payslips</h1>
+        <p className="text-sm text-[#475569] mt-1">
+          Review your monthly salary statements and download PDF copies.
+        </p>
+      </div>
 
       {loading ? (
-        <div className="flex min-h-[40vh] items-center justify-center">
-          <p className="text-sm text-[#4A5562]">Loading payslips...</p>
+        <div className="min-h-[40vh] flex items-center justify-center">
+          <p className="text-sm text-[#475569]">Loading payslips...</p>
         </div>
       ) : payrolls.length === 0 ? (
-        <div className="z-panel p-12 text-center text-sm text-[#5D6775]">
+        <div className="z-panel p-10 text-center text-sm text-[#475569]">
           No payslips have been generated yet.
         </div>
       ) : (
-        <div className="z-panel overflow-hidden">
-          <div className="z-table-wrap">
-            <table className="z-table">
-              <thead>
-                <tr>
-                  <th>Pay Period</th>
-                  <th>Working / Present</th>
-                  <th>Gross Salary</th>
-                  <th>Deductions</th>
-                  <th>Net Pay</th>
-                  <th>Status</th>
-                  <th className="text-right">Statement</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payrolls.map((p) => (
-                  <tr key={p._id}>
-                    <td className="font-medium text-[#14191F]">
-                      {new Date(2000, p.month - 1, 1).toLocaleString("default", {
-                        month: "long",
-                      })}{" "}
-                      {p.year}
-                    </td>
-                    <td className="font-mono text-xs text-[#4A5562]">
-                      {p.presentDays} / {p.workingDays} days
-                    </td>
-                    <td className="font-mono tabular-nums text-[#14191F]">
-                      ₹{p.grossSalary?.toLocaleString()}
-                    </td>
-                    <td className="font-mono tabular-nums text-[#991B1B]">
-                      −₹{p.totalDeductions?.toLocaleString()}
-                    </td>
-                    <td className="font-mono font-semibold tabular-nums text-[#0F5E3C]">
-                      ₹{p.netSalary?.toLocaleString()}
-                    </td>
-                    <td>
-                      <span
-                        className={`z-badge ${
-                          p.status === "Paid" ? "z-badge-success" : "z-badge-warning"
-                        }`}
-                      >
-                        {p.status}
-                      </span>
-                    </td>
-                    <td className="text-right">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedSlip(p)}
-                        className="z-btn z-btn-secondary z-btn-sm"
-                      >
-                        View Payslip
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {payrolls.map((p) => (
+            <article key={p._id} className="z-panel p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-[#0F172A]">
+                    {new Date(2000, p.month - 1, 1).toLocaleString("default", {
+                      month: "long",
+                    })}{" "}
+                    {p.year}
+                  </h2>
+                  <p className="text-sm text-[#475569] mt-1 tabular-nums">
+                    Net pay:{" "}
+                    <span className="font-semibold text-[#0F172A]">
+                      ₹{p.netSalary?.toLocaleString("en-IN")}
+                    </span>
+                  </p>
+                </div>
+                <span
+                  className={`z-badge ${
+                    p.status === "Paid" ? "z-badge-success" : "z-badge-warn"
+                  }`}
+                >
+                  {p.status}
+                </span>
+              </div>
+
+              <div className="pt-3 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSlip(p)}
+                  className="z-btn z-btn-secondary w-full"
+                >
+                  View Breakdown
+                </button>
+              </div>
+            </article>
+          ))}
         </div>
       )}
 
+      {/* Payslip Modal */}
       {selectedSlip && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/50 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedSlip(null);
-          }}
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="payslip-modal-title"
         >
-          <div className="z-panel flex max-h-[95vh] w-full max-w-2xl flex-col overflow-hidden">
-            <div className="flex items-center justify-between border-b border-[#E2E3DE] bg-[#F1F1EE] px-6 py-3.5">
-              <span className="font-heading text-sm font-semibold text-[#14191F]">
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-center justify-between">
+              <h2 id="payslip-modal-title" className="text-base font-semibold text-[#0F172A]">
                 Salary Statement
-              </span>
+              </h2>
               <button
                 type="button"
                 onClick={() => setSelectedSlip(null)}
-                className="z-btn z-btn-ghost z-btn-sm"
+                aria-label="Close salary statement"
+                className="w-9 h-9 rounded-lg text-[#475569] hover:bg-white flex items-center justify-center"
               >
-                Close
+                ×
               </button>
             </div>
 
             <div className="overflow-y-auto p-6 sm:p-8" ref={slipRef}>
-              <div className="mb-6 border-b border-[#E2E3DE] pb-5">
-                <h2 className="font-heading text-2xl font-semibold tracking-tight text-[#14191F]">
+              <div className="text-center pb-5 mb-6 border-b border-[#E2E8F0]">
+                <h3 className="text-xl font-semibold text-[#0F172A] pdf-dark">
                   PAYSLIP
-                </h2>
-                <p className="mt-1 text-sm text-[#4A5562]">
-                  {new Date(2000, selectedSlip.month - 1, 1).toLocaleString("default", {
-                    month: "long",
-                  })}{" "}
+                </h3>
+                <p className="text-sm text-[#475569] mt-1">
+                  {new Date(2000, selectedSlip.month - 1, 1).toLocaleString(
+                    "default",
+                    { month: "long" }
+                  )}{" "}
                   {selectedSlip.year}
                 </p>
               </div>
 
-              <div className="mb-6 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm mb-6">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                    Employee
-                  </p>
-                  <p className="mt-1 font-semibold text-[#14191F]">
+                  <p className="text-xs text-[#475569]">Employee</p>
+                  <p className="font-semibold text-[#0F172A] mt-0.5 pdf-dark">
                     {selectedSlip.employeeId?.name || "N/A"}
                   </p>
-                  <p className="text-[#4A5562]">{selectedSlip.employeeId?.email}</p>
+                  <p className="text-xs text-[#475569] mt-0.5">
+                    {selectedSlip.employeeId?.email}
+                  </p>
                   {selectedSlip.employeeId?.designation && (
-                    <p className="text-[#4A5562]">{selectedSlip.employeeId.designation}</p>
+                    <p className="text-xs text-[#475569]">
+                      {selectedSlip.employeeId.designation}
+                    </p>
                   )}
                 </div>
-
-                <div className="sm:text-right">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                    Attendance
+                <div className="sm:text-right tabular-nums">
+                  <p className="text-xs text-[#475569]">Attendance Summary</p>
+                  <p className="text-sm font-medium text-[#0F172A] mt-0.5">
+                    Working days: {selectedSlip.workingDays}
                   </p>
-                  <p className="mt-1 font-mono text-[#14191F]">
-                    Working Days: {selectedSlip.workingDays}
+                  <p className="text-sm font-medium text-[#0F172A]">
+                    Present days: {selectedSlip.presentDays}
                   </p>
-                  <p className="font-mono text-[#14191F]">
-                    Present Days: {selectedSlip.presentDays}
-                  </p>
-                  <p className="font-mono text-[#991B1B]">
-                    LWP Days: {selectedSlip.LWP_days}
+                  <p className="text-sm font-medium text-[#B91C1C] pdf-red">
+                    Unpaid leave: {selectedSlip.LWP_days}
                   </p>
                 </div>
               </div>
 
-              <div className="mb-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
                 <div>
-                  <h3 className="border-b-2 border-[#0F4C45] pb-2 text-xs font-semibold uppercase tracking-wider text-[#14191F]">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#1D4ED8] pdf-accent border-b border-[#1D4ED8] pb-2 mb-3">
                     Earnings
-                  </h3>
-                  <div className="mt-3 space-y-2 text-sm">
+                  </h4>
+                  <div className="space-y-2 text-sm tabular-nums">
                     <div className="flex justify-between">
-                      <span className="text-[#4A5562]">Basic</span>
-                      <span className="font-mono font-medium text-[#14191F]">
+                      <span className="text-[#475569]">Basic</span>
+                      <span className="font-medium text-[#0F172A]">
                         ₹{selectedSlip.basic?.toLocaleString()}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#4A5562]">HRA</span>
-                      <span className="font-mono font-medium text-[#14191F]">
+                      <span className="text-[#475569]">HRA</span>
+                      <span className="font-medium text-[#0F172A]">
                         ₹{selectedSlip.hra?.toLocaleString()}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#4A5562]">Allowances</span>
-                      <span className="font-mono font-medium text-[#14191F]">
+                      <span className="text-[#475569]">Allowances</span>
+                      <span className="font-medium text-[#0F172A]">
                         ₹{selectedSlip.allowances?.toLocaleString()}
                       </span>
                     </div>
                   </div>
-                  <div className="mt-3 flex justify-between border-t border-[#ECECE8] pt-3 text-sm font-semibold">
-                    <span>Gross Earnings</span>
-                    <span className="font-mono text-[#0F5E3C]">
+                  <div className="flex justify-between mt-3 pt-3 border-t border-[#E2E8F0] text-sm tabular-nums">
+                    <span className="font-semibold text-[#0F172A]">Gross Earnings</span>
+                    <span className="font-semibold text-[#047857] pdf-green">
                       ₹{selectedSlip.grossSalary?.toLocaleString()}
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <h3 className="border-b-2 border-[#991B1B] pb-2 text-xs font-semibold uppercase tracking-wider text-[#14191F]">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#B91C1C] pdf-red border-b border-[#DC2626] pb-2 mb-3">
                     Deductions
-                  </h3>
-                  <div className="mt-3 space-y-2 text-sm">
+                  </h4>
+                  <div className="space-y-2 text-sm tabular-nums">
                     <div className="flex justify-between">
-                      <span className="text-[#4A5562]">Tax</span>
-                      <span className="font-mono font-medium text-[#14191F]">
+                      <span className="text-[#475569]">Tax</span>
+                      <span className="font-medium text-[#0F172A]">
                         ₹{selectedSlip.tax?.toLocaleString()}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#4A5562]">PF</span>
-                      <span className="font-mono font-medium text-[#14191F]">
+                      <span className="text-[#475569]">Provident Fund</span>
+                      <span className="font-medium text-[#0F172A]">
                         ₹{selectedSlip.pf?.toLocaleString()}
                       </span>
                     </div>
                     {selectedSlip.LWP_deduction > 0 && (
                       <div className="flex justify-between">
-                        <span className="text-[#991B1B]">LWP Deduction</span>
-                        <span className="font-mono font-medium text-[#991B1B]">
+                        <span className="text-[#B91C1C]">Unpaid Leave</span>
+                        <span className="font-medium text-[#B91C1C]">
                           ₹{selectedSlip.LWP_deduction?.toLocaleString()}
                         </span>
                       </div>
                     )}
                   </div>
-                  <div className="mt-3 flex justify-between border-t border-[#ECECE8] pt-3 text-sm font-semibold">
-                    <span>Total Deductions</span>
-                    <span className="font-mono text-[#991B1B]">
+                  <div className="flex justify-between mt-3 pt-3 border-t border-[#E2E8F0] text-sm tabular-nums">
+                    <span className="font-semibold text-[#0F172A]">Total Deductions</span>
+                    <span className="font-semibold text-[#B91C1C] pdf-red">
                       ₹{selectedSlip.totalDeductions?.toLocaleString()}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-md border border-[#E2E3DE] bg-[#F7F7F5] p-5">
+              <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-5 rounded-lg flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
                     Net Salary Payable
                   </p>
-                  <p className="mt-0.5 text-xs text-[#5D6775]">
-                    Gross Earnings minus Total Deductions
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Gross earnings minus total deductions
                   </p>
                 </div>
-                <p className="font-heading text-2xl font-semibold tabular-nums text-[#0F4C45]">
+                <p className="text-2xl sm:text-3xl font-semibold text-[#1D4ED8] pdf-accent tabular-nums">
                   ₹{selectedSlip.netSalary?.toLocaleString()}
                 </p>
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-[#E2E3DE] bg-[#F7F7F5] px-6 py-3.5">
+            <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setSelectedSlip(null)}
+                className="z-btn z-btn-secondary"
+              >
+                Close
+              </button>
               <button
                 type="button"
                 onClick={handleDownloadPDF}
-                className="z-btn z-btn-primary z-btn-sm"
+                className="z-btn z-btn-primary"
               >
                 Download PDF
               </button>

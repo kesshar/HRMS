@@ -1,6 +1,5 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
 
 const Leaderboard = () => {
   const [leaderboard, setLeaderboard] = useState([]);
@@ -22,10 +21,12 @@ const Leaderboard = () => {
   const fetchLeaderboard = async () => {
     try {
       setLoading(true);
-      const res = await API.get(`/performance/leaderboard?month=${month}&year=${year}`);
+      const res = await API.get(
+        `/performance/leaderboard?month=${month}&year=${year}`
+      );
       setLeaderboard(Array.isArray(res.data) ? res.data : []);
     } catch (error) {
-      console.error("Error fetching leaderboard:", error);
+      console.error("Error fetching performance records:", error);
     } finally {
       setLoading(false);
     }
@@ -35,18 +36,21 @@ const Leaderboard = () => {
     try {
       if (
         !window.confirm(
-          "Run performance calculator engine? This evaluates all tasks, attendance, and leaves for the specified month."
+          "Update performance scores for this month based on attendance, tasks, and leave records?"
         )
       ) {
         return;
       }
       setLoading(true);
       await API.post("/performance/generate", { month, year });
-      alert("Scores recalculated successfully.");
+      alert("Performance scores updated.");
       fetchLeaderboard();
     } catch (error) {
-      const errorMsg = error.response?.data?.message || error.message || "Error calculating scores";
-      alert(`Performance calculation failed: ${errorMsg}`);
+      const errorMsg =
+        error.response?.data?.message ||
+        error.message ||
+        "Error updating scores";
+      alert(`Unable to update performance scores: ${errorMsg}`);
     } finally {
       setLoading(false);
     }
@@ -54,164 +58,205 @@ const Leaderboard = () => {
 
   const saveRating = async () => {
     try {
-      await API.patch("/performance/rating", { perfId: selectedPerfId, rating: ratingVal });
+      await API.patch("/performance/rating", {
+        perfId: selectedPerfId,
+        rating: ratingVal,
+      });
       setShowRatingModal(false);
       fetchLeaderboard();
     } catch {
-      alert("Error updating rating");
+      alert("Error saving rating");
     }
   };
 
   const top3 = leaderboard.slice(0, 3);
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Performance"
-        title="Performance Leaderboard"
-        description="Weighted monthly ranking across Attendance (40%), Tasks (30%), Leaves (15%), and HR Rating (15%)."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header & Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+        <div>
+          <h1 className="text-2xl font-semibold text-[#0F172A]">
+            Performance Overview
+          </h1>
+          <p className="text-sm text-[#475569] mt-1">
+            Weighted summary across attendance (40%), tasks (30%), leave (15%), and manager rating (15%).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label htmlFor="perf-month" className="z-label">
+              Month
+            </label>
             <select
-              aria-label="Select month"
+              id="perf-month"
               value={month}
               onChange={(e) => setMonth(Number(e.target.value))}
-              className="z-select w-36 py-1.5 text-xs"
+              className="z-input min-w-[140px]"
             >
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
                 <option key={m} value={m}>
-                  {new Date(2000, m - 1, 1).toLocaleString("default", { month: "long" })}
+                  {new Date(2000, m - 1, 1).toLocaleString("default", {
+                    month: "long",
+                  })}
                 </option>
               ))}
             </select>
+          </div>
 
+          <div>
+            <label htmlFor="perf-year" className="z-label">
+              Year
+            </label>
             <input
+              id="perf-year"
               type="number"
-              aria-label="Select year"
               value={year}
               onChange={(e) => setYear(Number(e.target.value))}
-              className="z-input w-24 py-1.5 font-mono text-xs"
+              className="z-input w-28 tabular-nums"
             />
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={calculateLeaderboard}
-                className="z-btn z-btn-primary z-btn-sm"
-              >
-                Recalculate Scores
-              </button>
-            )}
           </div>
-        }
-      />
 
-      {/* Top 3 Summary Strip */}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={calculateLeaderboard}
+              className="z-btn z-btn-primary"
+            >
+              Update Scores
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Top Performers Summary */}
       {!loading && top3.length > 0 && (
-        <div className="z-panel mb-6 grid grid-cols-1 divide-y divide-[#E2E3DE] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {top3.map((performer) => (
-            <div key={performer._id} className="flex items-center justify-between p-5">
+            <div
+              key={performer._id}
+              className={`z-panel p-5 flex items-center justify-between gap-3 ${
+                performer.rank === 1 ? "border-[#1D4ED8]" : ""
+              }`}
+            >
               <div className="min-w-0">
-                <span className="font-mono text-xs font-semibold text-[#0F4C45]">
-                  RANK #{performer.rank}
+                <span
+                  className={
+                    performer.rank === 1
+                      ? "z-badge z-badge-success"
+                      : "z-badge z-badge-info"
+                  }
+                >
+                  Rank #{performer.rank}
                 </span>
-                <p className="mt-1 truncate font-heading text-base font-semibold text-[#14191F]">
+                <p className="text-base font-semibold text-[#0F172A] truncate mt-2">
                   {performer.employeeId?.name || "Unknown"}
                 </p>
               </div>
-              <div className="text-right">
-                <p className="font-heading text-2xl font-semibold tabular-nums text-[#14191F]">
+              <div className="text-right flex-shrink-0">
+                <p className="text-2xl font-semibold text-[#1D4ED8] tabular-nums">
                   {performer.finalScore.toFixed(0)}
                 </p>
-                <p className="text-xs text-[#5D6775]">points</p>
+                <p className="text-xs text-[#475569]">points</p>
               </div>
             </div>
           ))}
         </div>
       )}
 
-      {/* Full Rankings Table */}
-      <div className="z-panel overflow-hidden">
-        <div className="z-table-wrap">
+      {/* Full Table */}
+      <section className="z-panel overflow-hidden">
+        <div className="overflow-x-auto">
           <table className="z-table">
             <thead>
               <tr>
                 <th>Rank</th>
                 <th>Employee</th>
-                <th>Final Score</th>
+                <th>Overall Score</th>
                 <th>Attendance (40%)</th>
                 <th>Tasks (30%)</th>
-                <th>Leaves (15%)</th>
+                <th>Leave (15%)</th>
                 <th>HR Rating (15%)</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#5D6775]">
-                    Loading leaderboard...
+                  <td colSpan="7" className="text-center py-10 text-sm text-[#475569]">
+                    Loading performance records...
                   </td>
                 </tr>
               ) : leaderboard.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#5D6775]">
-                    No performance records generated for this period yet.
+                  <td colSpan="7" className="text-center py-10 text-sm text-[#475569]">
+                    No performance records found for this period.
+                    {isAdmin ? " Select Update Scores to compute monthly totals." : ""}
                   </td>
                 </tr>
               ) : (
                 leaderboard.map((entry) => (
                   <tr key={entry._id}>
-                    <td className="font-mono font-semibold text-[#4A5562]">
+                    <td className="font-semibold text-[#475569] tabular-nums">
                       #{entry.rank}
                     </td>
                     <td>
-                      <p className="font-medium text-[#14191F]">
+                      <p className="font-medium text-[#0F172A]">
                         {entry.employeeId?.name || "Unknown"}
                       </p>
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        {entry.bonusesApplied?.length > 0 && (
-                          <span className="z-badge z-badge-success">
-                            Bonuses
-                          </span>
-                        )}
-                        {entry.penaltiesApplied?.length > 0 && (
-                          <span className="z-badge z-badge-danger">
-                            Penalties
-                          </span>
-                        )}
-                      </div>
+                      {(entry.bonusesApplied?.length > 0 ||
+                        entry.penaltiesApplied?.length > 0) && (
+                        <div className="flex flex-wrap gap-1.5 mt-1">
+                          {entry.bonusesApplied?.length > 0 && (
+                            <span
+                              className="z-badge z-badge-success"
+                              title={entry.bonusesApplied.join(", ")}
+                            >
+                              Recognition bonus
+                            </span>
+                          )}
+                          {entry.penaltiesApplied?.length > 0 && (
+                            <span
+                              className="z-badge z-badge-warn"
+                              title={entry.penaltiesApplied.join(", ")}
+                            >
+                              Deduction applied
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
-                    <td className="font-mono text-base font-semibold tabular-nums text-[#0F4C45]">
+                    <td className="font-semibold text-[#1D4ED8] text-base tabular-nums">
                       {entry.finalScore.toFixed(0)}
                     </td>
-                    <td className="font-mono text-xs tabular-nums">
-                      <span className="font-semibold text-[#14191F]">
+                    <td className="tabular-nums">
+                      <span className="font-medium text-[#0F172A]">
                         {entry.attendanceScore.toFixed(0)}
                       </span>
-                      <span className="block text-[#5D6775]">
-                        {entry.breakdown.presentDays}/{entry.breakdown.workingDays} P
+                      <span className="text-xs text-[#475569] block">
+                        {entry.breakdown.presentDays}/{entry.breakdown.workingDays} days
                       </span>
                     </td>
-                    <td className="font-mono text-xs tabular-nums">
-                      <span className="font-semibold text-[#14191F]">
+                    <td className="tabular-nums">
+                      <span className="font-medium text-[#0F172A]">
                         {entry.taskScore.toFixed(0)}
                       </span>
-                      <span className="block text-[#5D6775]">
+                      <span className="text-xs text-[#475569] block">
                         {entry.breakdown.completedTasks}/{entry.breakdown.totalTasks} done
                       </span>
                     </td>
-                    <td className="font-mono text-xs tabular-nums">
-                      <span className="font-semibold text-[#14191F]">
+                    <td className="tabular-nums">
+                      <span className="font-medium text-[#0F172A]">
                         {entry.leaveScore.toFixed(0)}
                       </span>
-                      <span className="block text-[#5D6775]">
-                        LWP: {entry.breakdown.lwpLeaves}
+                      <span className="text-xs text-[#475569] block">
+                        Unpaid: {entry.breakdown.lwpLeaves}
                       </span>
                     </td>
                     <td>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-semibold text-[#854D0E]">
-                          {entry.hrRating}/5
+                      <div className="flex items-center gap-3 tabular-nums">
+                        <span className="font-medium text-[#0F172A]">
+                          {entry.hrRating} / 5
                         </span>
                         {isAdmin && (
                           <button
@@ -221,7 +266,7 @@ const Leaderboard = () => {
                               setRatingVal(entry.hrRating);
                               setShowRatingModal(true);
                             }}
-                            className="text-xs font-medium text-[#0F4C45] hover:underline"
+                            className="text-xs font-medium text-[#1D4ED8] hover:text-[#1E40AF] underline"
                           >
                             Edit
                           </button>
@@ -234,54 +279,60 @@ const Leaderboard = () => {
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
+      {/* Rating Modal */}
       {showRatingModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowRatingModal(false);
-          }}
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rating-modal-title"
         >
-          <div className="z-panel w-full max-w-sm p-6">
-            <h3 className="font-heading text-lg font-semibold text-[#14191F]">
-              Adjust HR Rating
-            </h3>
-            <p className="mt-1 text-xs text-[#5D6775]">
-              HR rating accounts for 15% of the employee&apos;s monthly score.
-            </p>
-            <div className="mt-4 space-y-4">
-              <div>
-                <label className="z-label">Rating (1–5)</label>
-                <input
-                  type="range"
-                  min="1"
-                  max="5"
-                  step="1"
-                  value={ratingVal}
-                  onChange={(e) => setRatingVal(Number(e.target.value))}
-                  className="w-full accent-[#0F4C45]"
-                />
-                <p className="mt-2 text-center font-mono text-xl font-semibold text-[#0F4C45]">
-                  {ratingVal} / 5
-                </p>
-              </div>
-              <div className="flex justify-end gap-2 border-t border-[#ECECE8] pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowRatingModal(false)}
-                  className="z-btn z-btn-secondary z-btn-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={saveRating}
-                  className="z-btn z-btn-primary z-btn-sm"
-                >
-                  Save Rating
-                </button>
-              </div>
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-sm p-6 space-y-4">
+            <div>
+              <h2 id="rating-modal-title" className="text-lg font-semibold text-[#0F172A]">
+                Adjust Manager Rating
+              </h2>
+              <p className="text-xs text-[#475569] mt-1">
+                Ratings contribute 15% of the monthly score.
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="rating-range" className="z-label">
+                Rating (1–5)
+              </label>
+              <input
+                id="rating-range"
+                type="range"
+                min="1"
+                max="5"
+                step="1"
+                value={ratingVal}
+                onChange={(e) => setRatingVal(Number(e.target.value))}
+                className="w-full accent-[#1D4ED8]"
+              />
+              <p className="text-center mt-2 text-lg font-semibold text-[#0F172A] tabular-nums">
+                {ratingVal} out of 5
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-[#E2E8F0]">
+              <button
+                type="button"
+                onClick={() => setShowRatingModal(false)}
+                className="z-btn z-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={saveRating}
+                className="z-btn z-btn-primary"
+              >
+                Save Rating
+              </button>
             </div>
           </div>
         </div>

@@ -1,7 +1,29 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
+
+const STATUS_BADGE = {
+  Assigned: "z-badge z-badge-warn",
+  Pending: "z-badge z-badge-warn",
+  "In Progress": "z-badge z-badge-info",
+  Completed: "z-badge z-badge-success",
+  Overdue: "z-badge z-badge-error",
+};
+
+const QUICK_FILTERS = [
+  { label: "All", value: "All" },
+  { label: "Pending", value: "Pending" },
+  { label: "In Progress", value: "In Progress" },
+  { label: "Completed", value: "Completed" },
+  { label: "Overdue", value: "Overdue" },
+];
+
+const priorityBadgeClass = (priority) => {
+  const p = String(priority || "").toLowerCase();
+  if (p === "urgent" || p === "high") return "z-badge z-badge-error";
+  if (p === "medium") return "z-badge z-badge-warn";
+  return "z-badge z-badge-success";
+};
 
 function Tasks() {
   const [tasks, setTasks] = useState([]);
@@ -22,6 +44,24 @@ function Tasks() {
   const searchInputRef = useRef(null);
 
   const navigate = useNavigate();
+
+  const showToast = (message, type = "success") => {
+    setToast({ show: true, message, type });
+    setTimeout(() => setToast({ show: false, message: "", type: "success" }), 3000);
+  };
+
+  const fetchTasks = async () => {
+    try {
+      setLoading(true);
+      const res = await API.get("/tasks");
+      setTasks(Array.isArray(res.data) ? res.data : []);
+    } catch (error) {
+      console.error("Error fetching tasks:", error);
+      showToast("Failed to load tasks", "error");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetchTasks();
@@ -45,24 +85,6 @@ function Tasks() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showDetailsModal, showDeleteModal, showBulkDeleteModal, selectedTasks.length]);
 
-  const showToast = (message, type = "success") => {
-    setToast({ show: true, message, type });
-    setTimeout(() => setToast({ show: false, message: "", type: "success" }), 3000);
-  };
-
-  const fetchTasks = async () => {
-    try {
-      setLoading(true);
-      const res = await API.get("/tasks");
-      setTasks(Array.isArray(res.data) ? res.data : []);
-    } catch (error) {
-      console.error("Error fetching tasks:", error);
-      showToast("Failed to fetch tasks", "error");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleStatusChange = async (taskId, newStatus) => {
     try {
       await API.put(`/tasks/${taskId}/status`, { status: newStatus });
@@ -78,7 +100,9 @@ function Tasks() {
     } catch (error) {
       console.error("Error updating task status:", error);
       showToast(
-        error.response?.data?.error || error.response?.data?.message || "Failed to update task status",
+        error.response?.data?.error ||
+          error.response?.data?.message ||
+          "Failed to update task status",
         "error"
       );
     }
@@ -98,6 +122,7 @@ function Tasks() {
   };
 
   const filteredTasks = useMemo(() => {
+    const q = searchTerm.toLowerCase();
     return tasks.filter((task) => {
       let matchesStatus = filter === "All";
       if (filter === "Pending") {
@@ -111,7 +136,6 @@ function Tasks() {
         matchesStatus = task.status === filter;
       }
 
-      const q = searchTerm.toLowerCase();
       const matchesSearch =
         !q ||
         task.title?.toLowerCase().includes(q) ||
@@ -241,27 +265,15 @@ function Tasks() {
       const link = document.createElement("a");
       link.href = url;
       link.download = `tasks_export_${new Date().toISOString().split("T")[0]}.csv`;
+      document.body.appendChild(link);
       link.click();
+      document.body.removeChild(link);
       URL.revokeObjectURL(url);
       showToast("Tasks exported to CSV");
     } catch (error) {
       console.error("Error exporting tasks:", error);
       showToast("Failed to export tasks", "error");
     }
-  };
-
-  const statusBadgeClass = (status) => {
-    if (status === "Completed") return "z-badge z-badge-success";
-    if (status === "In Progress") return "z-badge z-badge-info";
-    if (status === "Overdue") return "z-badge z-badge-danger";
-    return "z-badge z-badge-warning";
-  };
-
-  const priorityBadgeClass = (priority) => {
-    const p = String(priority || "").toLowerCase();
-    if (p === "urgent" || p === "high") return "z-badge z-badge-danger";
-    if (p === "medium") return "z-badge z-badge-warning";
-    return "z-badge z-badge-success";
   };
 
   const totalTasks = tasks.length;
@@ -278,139 +290,127 @@ function Tasks() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#E2E3DE] border-t-[#0F4C45]" />
-          <p className="mt-3 text-sm text-[#4A5562]">Loading tasks...</p>
+          <div className="w-10 h-10 border-2 border-[#E2E8F0] border-t-[#1D4ED8] rounded-full animate-spin mx-auto" />
+          <p className="mt-3 text-sm text-[#475569]">Loading tasks...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div>
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Toast */}
       {toast.show && (
         <div
           role="status"
-          className={`fixed bottom-4 right-4 z-50 rounded-md border px-4 py-2.5 text-sm font-medium shadow-md ${
-            toast.type === "error"
-              ? "border-[#F8C4C4] bg-[#FEF2F2] text-[#991B1B]"
-              : "border-[#B4DFCA] bg-[#ECF7F1] text-[#0F5E3C]"
+          className={`fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg border text-sm font-medium ${
+            toast.type === "success"
+              ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]"
+              : "bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]"
           }`}
         >
           {toast.message}
         </div>
       )}
 
-      <PageHeader
-        eyebrow="Operations"
-        title="Task Management"
-        description="Assign deliverables, track deadlines, filter status queues, and export CSV records."
-        actions={
-          <>
-            {selectedTasks.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowBulkDeleteModal(true)}
-                className="z-btn z-btn-danger z-btn-sm"
-              >
-                Delete Selected ({selectedTasks.length})
-              </button>
-            )}
-            <button type="button" onClick={exportToCSV} className="z-btn z-btn-secondary z-btn-sm">
-              Export CSV
-            </button>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+        <div>
+          <h1 className="text-2xl font-semibold text-[#0F172A]">Task Management</h1>
+          <p className="text-sm text-[#475569] mt-1">
+            Assign deliverables, track deadlines, filter status queues, and export CSV records.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {selectedTasks.length > 0 && (
             <button
               type="button"
-              onClick={() => navigate("/admin/assign-task")}
-              className="z-btn z-btn-primary z-btn-sm"
+              onClick={() => setShowBulkDeleteModal(true)}
+              className="z-btn z-btn-danger"
             >
-              + Assign Task
+              Delete Selected ({selectedTasks.length})
             </button>
-          </>
-        }
-      />
+          )}
+          <button type="button" onClick={exportToCSV} className="z-btn z-btn-secondary">
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/assign-task")}
+            className="z-btn z-btn-primary"
+          >
+            + Assign Task
+          </button>
+        </div>
+      </div>
 
-      {/* Summary Strip */}
-      <div className="z-panel mb-6 grid grid-cols-2 divide-y divide-[#E2E3DE] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
-        <div className="flex flex-col justify-between p-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Total</p>
-          <div>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#14191F]">
-              {totalTasks}
-            </p>
-            <p className="mt-0.5 text-xs text-[#5D6775]">All tasks</p>
-          </div>
+      {/* KPI Row */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+        <div className="z-panel p-4">
+          <p className="text-xs font-medium text-[#475569]">Total</p>
+          <p className="text-2xl font-semibold text-[#0F172A] mt-1 tabular-nums">{totalTasks}</p>
+          <p className="text-xs text-[#64748B] mt-0.5">All tasks</p>
         </div>
-        <div className="flex flex-col justify-between p-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-            Pending
-          </p>
-          <div>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#854D0E]">
-              {pendingCount}
-            </p>
-            <p className="mt-0.5 text-xs text-[#5D6775]">Awaiting start</p>
-          </div>
+        <div className="z-panel p-4">
+          <p className="text-xs font-medium text-[#475569]">Pending</p>
+          <p className="text-2xl font-semibold text-[#B45309] mt-1 tabular-nums">{pendingCount}</p>
+          <p className="text-xs text-[#64748B] mt-0.5">Awaiting start</p>
         </div>
-        <div className="flex flex-col justify-between p-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">In Progress</p>
-          <div>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#1E4E79]">
-              {inProgressCount}
-            </p>
-            <p className="mt-0.5 text-xs text-[#5D6775]">Active work</p>
-          </div>
+        <div className="z-panel p-4">
+          <p className="text-xs font-medium text-[#475569]">In Progress</p>
+          <p className="text-2xl font-semibold text-[#1D4ED8] mt-1 tabular-nums">{inProgressCount}</p>
+          <p className="text-xs text-[#64748B] mt-0.5">Active work</p>
         </div>
-        <div className="flex flex-col justify-between p-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Completed</p>
-          <div>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#0F5E3C]">
-              {completedCount}
-            </p>
-            <p className="mt-0.5 text-xs text-[#5D6775]">{completionRate}% completion</p>
-          </div>
+        <div className="z-panel p-4">
+          <p className="text-xs font-medium text-[#475569]">Completed</p>
+          <p className="text-2xl font-semibold text-[#047857] mt-1 tabular-nums">{completedCount}</p>
+          <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">{completionRate}% completion</p>
         </div>
-        <div className="col-span-2 flex flex-col justify-between p-4 sm:col-span-1">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">Overdue</p>
-          <div>
-            <p className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#991B1B]">
-              {overdueCount}
-            </p>
-            <p className="mt-0.5 text-xs text-[#5D6775]">Past due date</p>
-          </div>
+        <div className="z-panel p-4 col-span-2 sm:col-span-1">
+          <p className="text-xs font-medium text-[#475569]">Overdue</p>
+          <p className="text-2xl font-semibold text-[#B91C1C] mt-1 tabular-nums">{overdueCount}</p>
+          <p className="text-xs text-[#64748B] mt-0.5">Past due date</p>
         </div>
       </div>
 
       {/* Filters & Search */}
-      <div className="z-panel mb-6 space-y-3 p-4">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-          <div className="md:col-span-6">
+      <div className="z-panel p-5 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="md:col-span-2">
+            <label htmlFor="tasks-search" className="z-label">
+              Search
+            </label>
             <input
               ref={searchInputRef}
+              id="tasks-search"
               type="text"
+              placeholder="Search tasks by title, employee, or description..."
               value={searchTerm}
               onChange={(e) => {
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search tasks by title, employee, or description..."
-              aria-label="Search tasks"
               className="z-input"
             />
           </div>
 
-          <div className="md:col-span-3">
+          <div>
+            <label htmlFor="tasks-status-filter" className="z-label">
+              Status
+            </label>
             <select
+              id="tasks-status-filter"
               value={filter}
               onChange={(e) => {
                 setFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              aria-label="Filter by status"
-              className="z-select"
+              className="z-input"
             >
-              <option value="All">All Status</option>
+              <option value="All">All Statuses</option>
               <option value="Assigned">Assigned</option>
               <option value="Pending">Pending / Assigned</option>
               <option value="In Progress">In Progress</option>
@@ -419,7 +419,7 @@ function Tasks() {
             </select>
           </div>
 
-          <div className="md:col-span-3">
+          <div className="flex items-end">
             <button
               type="button"
               onClick={() => {
@@ -428,42 +428,38 @@ function Tasks() {
                 setCurrentPage(1);
               }}
               className="z-btn z-btn-secondary w-full"
-              aria-label="Clear filters"
             >
               Clear Filters
             </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ECECE8] pt-3">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick status filters">
-            {[
-              { label: "All", value: "All" },
-              { label: "Pending", value: "Pending" },
-              { label: "In Progress", value: "In Progress" },
-              { label: "Completed", value: "Completed" },
-              { label: "Overdue", value: "Overdue" },
-            ].map((status) => (
-              <button
-                key={status.value}
-                type="button"
-                onClick={() => {
-                  setFilter(status.value);
-                  setCurrentPage(1);
-                }}
-                aria-pressed={filter === status.value}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-                  filter === status.value
-                    ? "bg-[#0F4C45] text-white"
-                    : "bg-[#F1F1EE] text-[#4A5562] hover:bg-[#ECECE8] hover:text-[#14191F]"
-                }`}
-              >
-                {status.label}
-              </button>
-            ))}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E2E8F0]">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Quick status filters">
+            {QUICK_FILTERS.map((item) => {
+              const active = filter === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => {
+                    setFilter(item.value);
+                    setCurrentPage(1);
+                  }}
+                  aria-pressed={active}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-medium border min-h-[38px] transition-colors ${
+                    active
+                      ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
+                      : "bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F1F5F9]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </div>
 
-          <p className="text-xs text-[#5D6775]">
+          <p className="text-xs text-[#475569] tabular-nums">
             {sortedTasks.length > 0
               ? `Showing ${indexOfFirstItem + 1} to ${Math.min(indexOfLastItem, sortedTasks.length)} of ${sortedTasks.length} tasks`
               : "0 matching tasks"}
@@ -473,7 +469,7 @@ function Tasks() {
 
       {/* Tasks Table */}
       <div className="z-panel overflow-hidden">
-        <div className="z-table-wrap">
+        <div className="overflow-x-auto">
           <table className="z-table">
             <thead>
               <tr>
@@ -482,64 +478,44 @@ function Tasks() {
                     type="checkbox"
                     checked={allCurrentSelected}
                     onChange={handleSelectAll}
-                    aria-label="Select all tasks on page"
-                    className="h-4 w-4 accent-[#0F4C45]"
+                    className="w-4 h-4 accent-[#1D4ED8]"
+                    aria-label="Select all tasks on this page"
                   />
                 </th>
                 <th>
                   <button
                     type="button"
                     onClick={() => handleSort("assignedTo")}
-                    className="font-semibold uppercase"
+                    className="font-semibold text-[#475569] hover:text-[#0F172A] inline-flex items-center gap-1"
                   >
-                    Employee{" "}
-                    {sortConfig.key === "assignedTo"
-                      ? sortConfig.direction === "asc"
-                        ? "↑"
-                        : "↓"
-                      : ""}
+                    Employee {sortConfig.key === "assignedTo" && (sortConfig.direction === "asc" ? "↑" : "↓")}
                   </button>
                 </th>
                 <th>
                   <button
                     type="button"
                     onClick={() => handleSort("title")}
-                    className="font-semibold uppercase"
+                    className="font-semibold text-[#475569] hover:text-[#0F172A] inline-flex items-center gap-1"
                   >
-                    Task Details{" "}
-                    {sortConfig.key === "title"
-                      ? sortConfig.direction === "asc"
-                        ? "↑"
-                        : "↓"
-                      : ""}
+                    Task Details {sortConfig.key === "title" && (sortConfig.direction === "asc" ? "↑" : "↓")}
                   </button>
                 </th>
                 <th>
                   <button
                     type="button"
                     onClick={() => handleSort("status")}
-                    className="font-semibold uppercase"
+                    className="font-semibold text-[#475569] hover:text-[#0F172A] inline-flex items-center gap-1"
                   >
-                    Status{" "}
-                    {sortConfig.key === "status"
-                      ? sortConfig.direction === "asc"
-                        ? "↑"
-                        : "↓"
-                      : ""}
+                    Status {sortConfig.key === "status" && (sortConfig.direction === "asc" ? "↑" : "↓")}
                   </button>
                 </th>
                 <th>
                   <button
                     type="button"
                     onClick={() => handleSort("deadline")}
-                    className="font-semibold uppercase"
+                    className="font-semibold text-[#475569] hover:text-[#0F172A] inline-flex items-center gap-1"
                   >
-                    Due Date{" "}
-                    {sortConfig.key === "deadline"
-                      ? sortConfig.direction === "asc"
-                        ? "↑"
-                        : "↓"
-                      : ""}
+                    Due Date {sortConfig.key === "deadline" && (sortConfig.direction === "asc" ? "↑" : "↓")}
                   </button>
                 </th>
                 <th className="text-right">Actions</th>
@@ -554,25 +530,25 @@ function Tasks() {
                   return (
                     <tr
                       key={task._id}
-                      className={selectedTasks.includes(task._id) ? "bg-[#EAF3F1]/40" : ""}
+                      className={selectedTasks.includes(task._id) ? "bg-[#EFF6FF]/60" : ""}
                     >
                       <td>
                         <input
                           type="checkbox"
                           checked={selectedTasks.includes(task._id)}
                           onChange={() => handleSelectTask(task._id)}
+                          className="w-4 h-4 accent-[#1D4ED8]"
                           aria-label={`Select task ${task.title}`}
-                          className="h-4 w-4 accent-[#0F4C45]"
                         />
                       </td>
                       <td>
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EAF3F1] text-xs font-semibold text-[#0F4C45]">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] flex items-center justify-center text-xs font-semibold flex-shrink-0">
                             {assigneeName.charAt(0).toUpperCase()}
                           </div>
                           <div>
-                            <p className="font-medium text-[#14191F]">{assigneeName}</p>
-                            <p className="text-xs text-[#5D6775]">
+                            <p className="font-medium text-[#0F172A]">{assigneeName}</p>
+                            <p className="text-xs text-[#475569]">
                               {task.assignedTo?.email || "No email"}
                             </p>
                           </div>
@@ -585,23 +561,26 @@ function Tasks() {
                             setSelectedTask(task);
                             setShowDetailsModal(true);
                           }}
-                          className="text-left hover:text-[#0F4C45]"
+                          className="text-left hover:text-[#1D4ED8]"
                           aria-label={`View details of ${task.title}`}
                         >
-                          <p className="font-medium text-[#14191F]">{task.title}</p>
+                          <p className="font-medium text-[#0F172A]">{task.title}</p>
                           {task.description && (
-                            <p className="mt-0.5 line-clamp-1 text-xs text-[#5D6775]">
+                            <p className="text-xs text-[#475569] line-clamp-1 mt-0.5">
                               {task.description}
                             </p>
                           )}
                         </button>
                       </td>
                       <td>
+                        <label htmlFor={`admin-task-status-${task._id}`} className="sr-only">
+                          Status for {task.title}
+                        </label>
                         <select
+                          id={`admin-task-status-${task._id}`}
                           value={task.status}
                           onChange={(e) => handleStatusChange(task._id, e.target.value)}
-                          aria-label={`Change status for ${task.title}`}
-                          className="z-select w-36 py-1 text-xs"
+                          className="z-input py-1.5 min-h-[38px] max-w-[155px]"
                         >
                           <option value="Assigned">Assigned</option>
                           {task.status === "Pending" && (
@@ -614,18 +593,16 @@ function Tasks() {
                           )}
                         </select>
                       </td>
-                      <td
-                        className={`font-mono text-xs tabular-nums ${
-                          overdue ? "font-semibold text-[#991B1B]" : "text-[#4A5562]"
-                        }`}
-                      >
-                        {due
-                          ? new Date(due).toLocaleDateString("en-US", {
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            })
-                          : "—"}
+                      <td className="tabular-nums">
+                        <span className={overdue ? "text-[#B91C1C] font-medium" : "text-[#475569]"}>
+                          {due
+                            ? new Date(due).toLocaleDateString("en-US", {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                              })
+                            : "—"}
+                        </span>
                       </td>
                       <td className="text-right">
                         <div className="inline-flex items-center gap-2">
@@ -635,7 +612,7 @@ function Tasks() {
                               setSelectedTask(task);
                               setShowDetailsModal(true);
                             }}
-                            className="z-btn z-btn-secondary z-btn-sm"
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-[#CBD5E1] bg-white text-[#1E293B] hover:bg-[#F1F5F9] min-h-[38px]"
                           >
                             View
                           </button>
@@ -643,7 +620,7 @@ function Tasks() {
                             type="button"
                             onClick={() => openDeleteModal(task)}
                             disabled={deleteLoading === task._id}
-                            className="z-btn z-btn-ghost z-btn-sm text-[#991B1B] hover:bg-[#FEF2F2]"
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] min-h-[38px]"
                           >
                             {deleteLoading === task._id ? "..." : "Delete"}
                           </button>
@@ -654,15 +631,15 @@ function Tasks() {
                 })
               ) : (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center">
-                    <p className="text-sm font-medium text-[#14191F]">No tasks found</p>
-                    <p className="mt-1 text-xs text-[#5D6775]">
+                  <td colSpan="6" className="text-center py-12">
+                    <p className="font-medium text-[#0F172A]">No tasks found</p>
+                    <p className="text-xs text-[#475569] mt-1">
                       Try adjusting your search or filter, or assign a new task.
                     </p>
                     <button
                       type="button"
                       onClick={() => navigate("/admin/assign-task")}
-                      className="z-btn z-btn-primary z-btn-sm mt-4"
+                      className="z-btn z-btn-primary mt-4"
                     >
                       + Assign New Task
                     </button>
@@ -675,17 +652,17 @@ function Tasks() {
 
         {/* Numbered Pagination */}
         {sortedTasks.length > 0 && totalPages > 1 && (
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-[#E2E3DE] px-4 py-3 text-sm sm:flex-row">
-            <span className="text-xs text-[#5D6775]">
-              Showing {indexOfFirstItem + 1} to{" "}
-              {Math.min(indexOfLastItem, sortedTasks.length)} of {sortedTasks.length} tasks
-            </span>
+          <div className="px-5 py-4 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p className="text-xs text-[#475569] tabular-nums">
+              Showing {indexOfFirstItem + 1} to {Math.min(indexOfLastItem, sortedTasks.length)} of{" "}
+              {sortedTasks.length} tasks
+            </p>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 disabled={currentPage === 1}
                 onClick={() => handlePageChange(currentPage - 1)}
-                className="z-btn z-btn-secondary z-btn-sm"
+                className="z-btn z-btn-secondary min-h-[36px]"
                 aria-label="Previous page"
               >
                 Previous
@@ -705,10 +682,10 @@ function Tasks() {
                       onClick={() => handlePageChange(pageNumber)}
                       aria-label={`Page ${pageNumber}`}
                       aria-current={currentPage === pageNumber ? "page" : undefined}
-                      className={`h-8 min-w-[2rem] rounded-md px-2 text-xs font-medium transition-colors ${
+                      className={`min-h-[36px] min-w-[36px] rounded-lg px-2.5 text-xs font-medium tabular-nums transition-colors ${
                         currentPage === pageNumber
-                          ? "bg-[#0F4C45] text-white"
-                          : "border border-[#E2E3DE] bg-white text-[#4A5562] hover:bg-[#F1F1EE]"
+                          ? "bg-[#1D4ED8] text-white"
+                          : "border border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F1F5F9]"
                       }`}
                     >
                       {pageNumber}
@@ -717,7 +694,7 @@ function Tasks() {
                 }
                 if (pageNumber === currentPage - 2 || pageNumber === currentPage + 2) {
                   return (
-                    <span key={pageNumber} className="px-1 text-xs text-[#5D6775]">
+                    <span key={pageNumber} className="px-1 text-xs text-[#64748B]">
                       ...
                     </span>
                   );
@@ -729,7 +706,7 @@ function Tasks() {
                 type="button"
                 disabled={currentPage === totalPages}
                 onClick={() => handlePageChange(currentPage + 1)}
-                className="z-btn z-btn-secondary z-btn-sm"
+                className="z-btn z-btn-secondary min-h-[36px]"
                 aria-label="Next page"
               >
                 Next
@@ -740,130 +717,29 @@ function Tasks() {
       </div>
 
       {/* Keyboard Hint */}
-      <p className="mt-4 text-center text-xs text-[#5D6775]">
-        Ctrl/⌘ + K: Focus search · Esc: Clear selection or close modal · Tab: Navigate
+      <p className="text-center text-xs text-[#64748B]">
+        Ctrl/Cmd + K: Focus search · Esc: Clear selection or close modal · Tab: Navigate
       </p>
 
-      {/* Delete Modal */}
-      {showDeleteModal && taskToDelete && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowDeleteModal(false);
-              setTaskToDelete(null);
-            }
-          }}
-        >
-          <div className="z-panel w-full max-w-md p-6">
-            <h3 className="font-heading text-lg font-semibold text-[#14191F]">
-              Delete Task
-            </h3>
-            <p className="mt-1 text-xs text-[#5D6775]">This action cannot be undone.</p>
-
-            <div className="mt-4 rounded-md border border-[#E2E3DE] bg-[#F7F7F5] p-3.5">
-              <p className="text-sm font-semibold text-[#14191F]">{taskToDelete.title}</p>
-              {taskToDelete.description && (
-                <p className="mt-1 text-xs text-[#4A5562]">{taskToDelete.description}</p>
-              )}
-              <div className="mt-2.5 flex flex-wrap gap-3 text-xs text-[#5D6775]">
-                <span>Assigned to: {taskToDelete.assignedTo?.name || "Unassigned"}</span>
-                <span>Status: {taskToDelete.status}</span>
-              </div>
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowDeleteModal(false);
-                  setTaskToDelete(null);
-                }}
-                disabled={deleteLoading === taskToDelete._id}
-                className="z-btn z-btn-secondary z-btn-sm"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={deleteLoading === taskToDelete._id}
-                className="z-btn z-btn-danger z-btn-sm"
-              >
-                {deleteLoading === taskToDelete._id ? "Deleting..." : "Delete Task"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Bulk Delete Modal */}
-      {showBulkDeleteModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowBulkDeleteModal(false);
-          }}
-        >
-          <div className="z-panel w-full max-w-md p-6">
-            <h3 className="font-heading text-lg font-semibold text-[#14191F]">
-              Delete {selectedTasks.length} Selected Tasks
-            </h3>
-            <p className="mt-1 text-xs text-[#5D6775]">
-              This permanently removes all selected tasks below.
-            </p>
-
-            <div className="mt-4 max-h-56 divide-y divide-[#ECECE8] overflow-y-auto rounded-md border border-[#E2E3DE] bg-[#F7F7F5]">
-              {tasks
-                .filter((task) => selectedTasks.includes(task._id))
-                .map((task) => (
-                  <div key={task._id} className="px-3.5 py-2.5">
-                    <p className="text-sm font-medium text-[#14191F]">{task.title}</p>
-                    <p className="text-xs text-[#5D6775]">
-                      Assigned to: {task.assignedTo?.name || "Unassigned"}
-                    </p>
-                  </div>
-                ))}
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowBulkDeleteModal(false)}
-                disabled={deleteLoading === "bulk"}
-                className="z-btn z-btn-secondary z-btn-sm"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleBulkDelete}
-                disabled={deleteLoading === "bulk"}
-                className="z-btn z-btn-danger z-btn-sm"
-              >
-                {deleteLoading === "bulk" ? "Deleting..." : `Delete ${selectedTasks.length} Tasks`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Details Modal */}
+      {/* Task Details Modal */}
       {showDetailsModal && selectedTask && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="task-detail-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowDetailsModal(false);
           }}
         >
-          <div className="z-panel max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6">
-            <div className="flex items-start justify-between gap-4 border-b border-[#ECECE8] pb-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-lg max-w-2xl max-h-[90vh] w-full overflow-y-auto">
+            <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-heading text-lg font-semibold text-[#14191F]">
+                <h2 id="task-detail-title" className="text-lg font-semibold text-[#0F172A]">
                   {selectedTask.title}
-                </h3>
+                </h2>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className={statusBadgeClass(selectedTask.status)}>
+                  <span className={STATUS_BADGE[selectedTask.status] || "z-badge z-badge-neutral"}>
                     {selectedTask.status}
                   </span>
                   {selectedTask.priority && (
@@ -872,45 +748,46 @@ function Tasks() {
                     </span>
                   )}
                   {selectedTask.category && (
-                    <span className="z-badge">{selectedTask.category}</span>
+                    <span className="z-badge z-badge-neutral">{selectedTask.category}</span>
                   )}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowDetailsModal(false)}
-                className="z-btn z-btn-ghost z-btn-sm"
+                aria-label="Close task details"
+                className="min-h-[40px] px-3 rounded-lg text-sm font-medium text-[#475569] hover:bg-white hover:text-[#0F172A]"
               >
                 Close
               </button>
             </div>
 
-            <div className="mt-5 space-y-5 text-sm">
+            <div className="p-6 space-y-5 text-sm">
               {selectedTask.description && (
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
                     Description
                   </p>
-                  <p className="mt-1.5 whitespace-pre-wrap text-[#14191F]">
+                  <p className="mt-1.5 whitespace-pre-wrap text-[#1E293B] leading-relaxed">
                     {selectedTask.description}
                   </p>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-4 border-t border-[#ECECE8] pt-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
                     Assigned To
                   </p>
                   <div className="mt-1.5 flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EAF3F1] text-xs font-semibold text-[#0F4C45]">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-semibold text-[#1D4ED8]">
                       {(selectedTask.assignedTo?.name || "?").charAt(0).toUpperCase()}
                     </div>
                     <div>
-                      <p className="font-medium text-[#14191F]">
+                      <p className="font-medium text-[#0F172A]">
                         {selectedTask.assignedTo?.name || "Unassigned"}
                       </p>
-                      <p className="text-xs text-[#5D6775]">
+                      <p className="text-xs text-[#475569]">
                         {selectedTask.assignedTo?.email || "No email"}
                       </p>
                     </div>
@@ -919,22 +796,22 @@ function Tasks() {
 
                 {selectedTask.assignedBy && (
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
                       Assigned By
                     </p>
-                    <p className="mt-1.5 font-medium text-[#14191F]">
+                    <p className="mt-1.5 font-medium text-[#0F172A]">
                       {selectedTask.assignedBy.name || selectedTask.assignedBy}
                     </p>
                   </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-4 border-t border-[#ECECE8] pt-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
                     Due Date
                   </p>
-                  <p className="mt-1 font-mono text-xs text-[#14191F]">
+                  <p className="mt-1 text-xs font-medium text-[#0F172A] tabular-nums">
                     {selectedTask.deadline || selectedTask.dueDate
                       ? new Date(
                           selectedTask.deadline || selectedTask.dueDate
@@ -949,10 +826,10 @@ function Tasks() {
                 </div>
 
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
                     Created At
                   </p>
-                  <p className="mt-1 font-mono text-xs text-[#14191F]">
+                  <p className="mt-1 text-xs font-medium text-[#0F172A] tabular-nums">
                     {selectedTask.createdAt
                       ? new Date(selectedTask.createdAt).toLocaleDateString("en-US", {
                           year: "numeric",
@@ -965,15 +842,15 @@ function Tasks() {
               </div>
 
               {selectedTask.attachments && selectedTask.attachments.length > 0 && (
-                <div className="border-t border-[#ECECE8] pt-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                <div className="border-t border-[#E2E8F0] pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
                     Attachments
                   </p>
                   <ul className="mt-2 space-y-1.5">
                     {selectedTask.attachments.map((attachment, index) => (
                       <li
                         key={index}
-                        className="rounded border border-[#E2E3DE] bg-[#F7F7F5] px-3 py-2 text-xs text-[#14191F]"
+                        className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]"
                       >
                         {attachment.name || String(attachment)}
                       </li>
@@ -983,18 +860,18 @@ function Tasks() {
               )}
 
               {selectedTask.notes && selectedTask.notes.length > 0 && (
-                <div className="border-t border-[#ECECE8] pt-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
+                <div className="border-t border-[#E2E8F0] pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
                     Notes
                   </p>
                   <div className="mt-2 space-y-2">
                     {selectedTask.notes.map((note, index) => (
                       <div
                         key={index}
-                        className="rounded border border-[#E2E3DE] bg-[#F7F7F5] p-3 text-xs"
+                        className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs"
                       >
-                        <p className="text-[#14191F]">{note.content}</p>
-                        <p className="mt-1 text-[#5D6775]">
+                        <p className="text-[#0F172A]">{note.content}</p>
+                        <p className="mt-1 text-[#475569] tabular-nums">
                           By {note.author?.name || "Unknown"} ·{" "}
                           {note.createdAt ? new Date(note.createdAt).toLocaleString() : ""}
                         </p>
@@ -1004,16 +881,16 @@ function Tasks() {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ECECE8] pt-4">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="detail-status" className="text-xs font-medium text-[#5D6775]">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-4">
+                <div className="flex items-center gap-2.5">
+                  <label htmlFor="detail-status" className="text-xs font-medium text-[#475569]">
                     Update status:
                   </label>
                   <select
                     id="detail-status"
                     value={selectedTask.status}
                     onChange={(e) => handleStatusChange(selectedTask._id, e.target.value)}
-                    className="z-select w-36 py-1 text-xs"
+                    className="z-input w-40 py-1.5 min-h-[38px] text-xs"
                   >
                     <option value="Assigned">Assigned</option>
                     {selectedTask.status === "Pending" && (
@@ -1027,11 +904,125 @@ function Tasks() {
                 <button
                   type="button"
                   onClick={() => setShowDetailsModal(false)}
-                  className="z-btn z-btn-secondary z-btn-sm"
+                  className="z-btn z-btn-primary"
                 >
                   Done
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Single Delete Modal */}
+      {showDeleteModal && taskToDelete && (
+        <div
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-task-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowDeleteModal(false);
+              setTaskToDelete(null);
+            }
+          }}
+        >
+          <div className="bg-white border border-[#E2E8F0] rounded-lg max-w-md w-full p-6 space-y-4">
+            <div>
+              <h2 id="delete-task-title" className="text-lg font-semibold text-[#0F172A]">
+                Delete Task
+              </h2>
+              <p className="text-xs text-[#475569] mt-1">This action cannot be undone.</p>
+            </div>
+
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-1.5">
+              <p className="text-sm font-semibold text-[#0F172A]">{taskToDelete.title}</p>
+              {taskToDelete.description && (
+                <p className="text-xs text-[#475569]">{taskToDelete.description}</p>
+              )}
+              <div className="pt-1 flex flex-wrap gap-3 text-xs text-[#475569]">
+                <span>Assigned to: {taskToDelete.assignedTo?.name || "Unassigned"}</span>
+                <span>Status: {taskToDelete.status}</span>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setTaskToDelete(null);
+                }}
+                disabled={deleteLoading === taskToDelete._id}
+                className="z-btn z-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={deleteLoading === taskToDelete._id}
+                className="z-btn z-btn-danger"
+              >
+                {deleteLoading === taskToDelete._id ? "Deleting..." : "Delete Task"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Delete Modal */}
+      {showBulkDeleteModal && (
+        <div
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bulk-delete-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowBulkDeleteModal(false);
+          }}
+        >
+          <div className="bg-white border border-[#E2E8F0] rounded-lg max-w-md w-full p-6 space-y-4">
+            <div>
+              <h2 id="bulk-delete-title" className="text-lg font-semibold text-[#0F172A]">
+                Delete {selectedTasks.length} Selected Tasks
+              </h2>
+              <p className="text-xs text-[#475569] mt-1">
+                This permanently removes all selected tasks below.
+              </p>
+            </div>
+
+            <div className="max-h-56 divide-y divide-[#E2E8F0] overflow-y-auto rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+              {tasks
+                .filter((task) => selectedTasks.includes(task._id))
+                .map((task) => (
+                  <div key={task._id} className="px-3.5 py-2.5">
+                    <p className="text-sm font-medium text-[#0F172A]">{task.title}</p>
+                    <p className="text-xs text-[#475569]">
+                      Assigned to: {task.assignedTo?.name || "Unassigned"}
+                    </p>
+                  </div>
+                ))}
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowBulkDeleteModal(false)}
+                disabled={deleteLoading === "bulk"}
+                className="z-btn z-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                disabled={deleteLoading === "bulk"}
+                className="z-btn z-btn-danger"
+              >
+                {deleteLoading === "bulk" ? "Deleting..." : `Delete ${selectedTasks.length} Tasks`}
+              </button>
             </div>
           </div>
         </div>

@@ -1,81 +1,71 @@
 import { Link } from "react-router-dom";
-import PublicHeader from "../components/PublicHeader";
+import PublicNav from "../components/PublicNav";
 import PublicFooter from "../components/PublicFooter";
 
-const NOTES = [
+const GUIDES = [
   {
-    code: "NOTE-01",
-    area: "Attendance",
-    title: "Synchronized 60-second attendance windows vs. static QR codes",
+    topic: "Attendance",
+    title: "Running fair and consistent daily check-ins",
     summary:
-      "Static QR codes are easy to photograph and forward off-site. Zenith HR pairs an HR-triggered server countdown with browser geolocation coordinates and device metadata to confirm presence.",
+      "How to establish predictable check-in habits that respect employee privacy while keeping attendance records accurate for payroll.",
   },
   {
-    code: "NOTE-02",
-    area: "Payroll",
-    title: "Linking approved Leave Without Pay directly to monthly deductions",
+    topic: "Time Off",
+    title: "Setting clear annual leave allowances",
     summary:
-      "During batch payroll generation, the backend intersects approved LWP leave ranges against the target calendar month and computes pro-rata deductions alongside tax percentages and PF.",
+      "Structuring casual, sick, and earned leave policies so employees know their remaining balances before submitting time-off requests.",
   },
   {
-    code: "NOTE-03",
-    area: "Security",
-    title: "Multi-tenant organization isolation via verified JWT claims",
+    topic: "Payroll",
+    title: "Preparing monthly salary calculations without spreadsheets",
     summary:
-      "Every query scopes records using the organizationId encoded inside the verified Bearer token rather than client-supplied request parameters, preventing cross-organization reads or updates.",
+      "A practical checklist for verifying salary structures, attendance days, and unpaid leave before generating monthly statements.",
   },
   {
-    code: "NOTE-04",
-    area: "Governance",
-    title: "Anonymous incident reporting without breaking organizational routing",
+    topic: "Workplace Culture",
+    title: "Providing a safe channel for workplace concerns",
     summary:
-      "When an employee submits an anonymous report, the backend omits the reporter user reference while preserving organization scope so HR can review, investigate, and record resolutions.",
+      "Why confidential reporting builds psychological safety and how HR teams can review concerns consistently and fairly.",
   },
 ];
 
 export default function Resources() {
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#14191F]">
-      <PublicHeader />
+    <div className="min-h-screen bg-[#F8FAFC] text-[#1E293B] flex flex-col">
+      <PublicNav />
 
-      <main className="mx-auto max-w-4xl px-4 py-14 sm:px-6">
-        <div className="border-b border-[#E2E3DE] pb-8">
-          <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#0F4C45]">
-            Engineering & Product Notes
-          </p>
-          <h1 className="font-heading mt-2 text-3xl font-semibold text-[#14191F] sm:text-4xl">
-            How Zenith HR handles core workflows.
+      <main className="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 py-14 lg:py-20">
+        <div className="mb-12">
+          <p className="text-sm font-medium text-[#1D4ED8] mb-2">Workplace Guides</p>
+          <h1 className="text-3xl sm:text-4xl font-semibold text-[#0F172A]">
+            Practical practices for thoughtful HR teams.
           </h1>
-          <p className="mt-3 text-base leading-relaxed text-[#4A5562]">
-            Design and implementation rationale behind attendance verification, payroll math, multi-tenancy, and workplace reporting.
+          <p className="mt-3 text-base text-[#475569] leading-relaxed">
+            Short guides on running attendance, leave, payroll, and employee
+            support with clarity and fairness.
           </p>
         </div>
 
-        <div className="divide-y divide-[#E2E3DE] border-b border-[#E2E3DE]">
-          {NOTES.map((note) => (
-            <article key={note.code} className="py-7">
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-xs font-medium text-[#0F4C45]">
-                  {note.code}
-                </span>
-                <span className="z-badge">{note.area}</span>
-              </div>
-              <h2 className="font-heading mt-2.5 text-lg font-semibold text-[#14191F]">
-                {note.title}
+        <div className="space-y-4">
+          {GUIDES.map((guide) => (
+            <article
+              key={guide.title}
+              className="bg-white border border-[#E2E8F0] rounded-lg p-6"
+            >
+              <span className="z-badge z-badge-info">{guide.topic}</span>
+              <h2 className="mt-3 text-lg font-semibold text-[#0F172A]">
+                {guide.title}
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#4A5562]">
-                {note.summary}
+              <p className="mt-2 text-sm text-[#475569] leading-relaxed">
+                {guide.summary}
               </p>
             </article>
           ))}
         </div>
 
-        <div className="mt-10 flex items-center justify-between gap-4">
-          <p className="text-sm text-[#5D6775]">
-            Want to inspect the live workspace?
-          </p>
-          <Link to="/register-org" className="z-btn z-btn-primary z-btn-sm">
-            Register Organization
+        <div className="mt-10">
+          <Link to="/register-org" className="z-btn z-btn-primary">
+            Create workspace
           </Link>
         </div>
       </main>

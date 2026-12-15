@@ -1,6 +1,42 @@
 import { useState, useEffect, useCallback } from "react";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
+
+const STATUS_BADGE = {
+  Approved: "z-badge z-badge-success",
+  Rejected: "z-badge z-badge-error",
+  Pending: "z-badge z-badge-warn",
+};
+
+const LEAVE_LABELS = {
+  CL: "Casual Leave",
+  SL: "Sick Leave",
+  PL: "Earned Leave",
+  LWP: "Unpaid Leave",
+};
+
+function PolicyField({ id, label, value, onChange }) {
+  return (
+    <div>
+      <label htmlFor={id} className="z-label">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type="number"
+          required
+          min="0"
+          value={value}
+          onChange={onChange}
+          className="z-input pr-16 tabular-nums"
+        />
+        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#64748B] pointer-events-none">
+          days/yr
+        </span>
+      </div>
+    </div>
+  );
+}
 
 const FILTERS = ["All", "Pending", "Approved", "Rejected"];
 
@@ -33,14 +69,20 @@ export default function AdminLeaves() {
 
   const handlePolicySave = async (e) => {
     e.preventDefault();
-    if (!window.confirm("Updating policy will recalculate leave totals for ALL employees. Proceed?")) return;
+    if (
+      !window.confirm(
+        "Updating leave allowances will recalculate annual totals for all employees. Continue?"
+      )
+    ) {
+      return;
+    }
     try {
       setSavingPolicy(true);
       await API.post("/leaves/policy", policy);
-      alert("Policy updated and balances backfilled.");
+      alert("Leave allowances updated.");
     } catch (err) {
       const status = err.response?.status ?? "Network Error";
-      alert(`Failed to save policy (${status}). Ensure the backend is running.`);
+      alert(`Failed to save leave allowances (${status}).`);
     } finally {
       setSavingPolicy(false);
     }
@@ -48,7 +90,11 @@ export default function AdminLeaves() {
 
   const handleUpdateStatus = async (id, status, currentStatus) => {
     if (status === "Rejected" && currentStatus === "Approved") {
-      if (!window.confirm("This leave is already approved. Rejecting it will refund the days to the employee. Proceed?")) {
+      if (
+        !window.confirm(
+          "This leave is already approved. Declining it will restore the days to the employee's balance. Continue?"
+        )
+      ) {
         return;
       }
     }
@@ -70,239 +116,231 @@ export default function AdminLeaves() {
 
   const filtered = filter === "All" ? leaves : leaves.filter((l) => l.status === filter);
 
-  const statusBadge = (status) => {
-    if (status === "Approved") return "z-badge z-badge-success";
-    if (status === "Rejected") return "z-badge z-badge-danger";
-    return "z-badge z-badge-warning";
-  };
-
   const fmt = (d) =>
-    new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    new Date(d).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Operations"
-        title="Leave Management"
-        description="Configure organization leave allowances and review employee leave requests."
-      />
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="pb-5 border-b border-[#E2E8F0]">
+        <h1 className="text-2xl font-semibold text-[#0F172A]">Leave Management</h1>
+        <p className="text-sm text-[#475569] mt-1">
+          Configure annual leave allowances and review employee time-off requests.
+        </p>
+      </div>
 
       {loading ? (
-        <div className="flex min-h-[40vh] items-center justify-center">
+        <div className="min-h-[50vh] flex items-center justify-center">
           <div className="text-center">
-            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#E2E3DE] border-t-[#0F4C45]" />
-            <p className="mt-3 text-sm text-[#4A5562]">Loading leave records...</p>
+            <div className="w-10 h-10 border-2 border-[#E2E8F0] border-t-[#1D4ED8] rounded-full animate-spin mx-auto" />
+            <p className="mt-3 text-sm text-[#475569]">Loading leave records...</p>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* Left Panel: Counts + Global Policy */}
-          <div className="space-y-4 lg:col-span-4">
-            <div className="z-panel grid grid-cols-3 divide-x divide-[#E2E3DE] text-center">
-              <div className="p-3.5">
-                <p className="font-heading text-xl font-semibold tabular-nums text-[#854D0E]">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          {/* Left column: stats + allowances */}
+          <div className="space-y-5 lg:col-span-1">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="z-panel p-3.5 text-center">
+                <p className="text-xl font-semibold text-[#B45309] tabular-nums">
                   {counts.Pending}
                 </p>
-                <p className="text-xs text-[#5D6775]">Pending</p>
+                <p className="text-xs text-[#475569] mt-0.5">Pending</p>
               </div>
-              <div className="p-3.5">
-                <p className="font-heading text-xl font-semibold tabular-nums text-[#0F5E3C]">
+              <div className="z-panel p-3.5 text-center">
+                <p className="text-xl font-semibold text-[#047857] tabular-nums">
                   {counts.Approved}
                 </p>
-                <p className="text-xs text-[#5D6775]">Approved</p>
+                <p className="text-xs text-[#475569] mt-0.5">Approved</p>
               </div>
-              <div className="p-3.5">
-                <p className="font-heading text-xl font-semibold tabular-nums text-[#991B1B]">
+              <div className="z-panel p-3.5 text-center">
+                <p className="text-xl font-semibold text-[#B91C1C] tabular-nums">
                   {counts.Rejected}
                 </p>
-                <p className="text-xs text-[#5D6775]">Rejected</p>
+                <p className="text-xs text-[#475569] mt-0.5">Declined</p>
               </div>
             </div>
 
-            <div className="z-panel overflow-hidden">
-              <div className="border-b border-[#E2E3DE] bg-[#F1F1EE] px-5 py-3.5">
-                <h2 className="font-heading text-sm font-semibold text-[#14191F]">
-                  Global Leave Policy
+            <section className="z-panel overflow-hidden">
+              <div className="px-5 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0]">
+                <h2 className="text-sm font-semibold text-[#0F172A]">
+                  Annual Leave Allowances
                 </h2>
-                <p className="mt-0.5 text-xs text-[#5D6775]">
-                  Saving recalculates quotas for all employees.
+                <p className="text-xs text-[#475569] mt-0.5">
+                  Default yearly days per employee
                 </p>
               </div>
-
-              <form onSubmit={handlePolicySave} className="space-y-4 p-5">
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label htmlFor="cl-input" className="z-label mb-0">
-                      Casual Leave (CL)
-                    </label>
-                    <span className="font-mono text-xs text-[#5D6775]">days/yr</span>
-                  </div>
-                  <input
-                    id="cl-input"
-                    type="number"
-                    required
-                    min="0"
-                    value={policy.default_CL}
-                    onChange={(e) => setPolicy({ ...policy, default_CL: Number(e.target.value) })}
-                    className="z-input"
-                  />
-                </div>
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label htmlFor="sl-input" className="z-label mb-0">
-                      Sick Leave (SL)
-                    </label>
-                    <span className="font-mono text-xs text-[#5D6775]">days/yr</span>
-                  </div>
-                  <input
-                    id="sl-input"
-                    type="number"
-                    required
-                    min="0"
-                    value={policy.default_SL}
-                    onChange={(e) => setPolicy({ ...policy, default_SL: Number(e.target.value) })}
-                    className="z-input"
-                  />
-                </div>
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label htmlFor="pl-input" className="z-label mb-0">
-                      Privilege Leave (PL)
-                    </label>
-                    <span className="font-mono text-xs text-[#5D6775]">days/yr</span>
-                  </div>
-                  <input
-                    id="pl-input"
-                    type="number"
-                    required
-                    min="0"
-                    value={policy.default_PL}
-                    onChange={(e) => setPolicy({ ...policy, default_PL: Number(e.target.value) })}
-                    className="z-input"
-                  />
-                </div>
-
+              <form onSubmit={handlePolicySave} className="p-5 space-y-4">
+                <PolicyField
+                  id="policy-cl"
+                  label="Casual Leave"
+                  value={policy.default_CL}
+                  onChange={(e) =>
+                    setPolicy({ ...policy, default_CL: Number(e.target.value) })
+                  }
+                />
+                <PolicyField
+                  id="policy-sl"
+                  label="Sick Leave"
+                  value={policy.default_SL}
+                  onChange={(e) =>
+                    setPolicy({ ...policy, default_SL: Number(e.target.value) })
+                  }
+                />
+                <PolicyField
+                  id="policy-pl"
+                  label="Earned / Privilege Leave"
+                  value={policy.default_PL}
+                  onChange={(e) =>
+                    setPolicy({ ...policy, default_PL: Number(e.target.value) })
+                  }
+                />
                 <button
                   type="submit"
                   disabled={savingPolicy}
                   className="z-btn z-btn-primary w-full"
                 >
-                  {savingPolicy ? "Saving..." : "Save & Apply Policy"}
+                  {savingPolicy ? "Saving..." : "Save & Apply to Team"}
                 </button>
               </form>
-            </div>
+            </section>
           </div>
 
-          {/* Right Panel: Leave Requests Table */}
-          <div className="z-panel overflow-hidden lg:col-span-8">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E3DE] px-5 py-4">
+          {/* Right column: leave requests */}
+          <section className="lg:col-span-2 z-panel overflow-hidden">
+            <div className="px-5 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-heading text-base font-semibold text-[#14191F]">
+                <h2 className="text-base font-semibold text-[#0F172A]">
                   Employee Requests
                 </h2>
-                <p className="text-xs text-[#5D6775]">{leaves.length} total requests</p>
+                <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+                  {leaves.length} total requests
+                </p>
               </div>
 
-              <div className="flex flex-wrap gap-1 rounded-md border border-[#E2E3DE] bg-[#F7F7F5] p-0.5">
-                {FILTERS.map((f) => (
+              <div className="inline-flex rounded-lg border border-[#CBD5E1] bg-white overflow-hidden">
+                {FILTERS.map((f, idx) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setFilter(f)}
-                    className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                    aria-pressed={filter === f}
+                    className={`px-3 py-1.5 text-xs font-medium min-h-[36px] ${
+                      idx > 0 ? "border-l border-[#CBD5E1]" : ""
+                    } ${
                       filter === f
-                        ? "bg-white text-[#14191F] shadow-xs"
-                        : "text-[#5D6775] hover:text-[#14191F]"
+                        ? "bg-[#EFF6FF] text-[#1D4ED8]"
+                        : "text-[#475569] hover:bg-[#F8FAFC]"
                     }`}
                   >
                     {f}
-                    {f !== "All" && counts[f] > 0 && ` (${counts[f]})`}
                   </button>
                 ))}
               </div>
             </div>
 
-            {filtered.length === 0 ? (
-              <div className="p-12 text-center text-sm text-[#5D6775]">
-                No leave requests found for this filter.
-              </div>
-            ) : (
-              <div className="z-table-wrap">
-                <table className="z-table">
-                  <thead>
-                    <tr>
-                      <th>Employee</th>
-                      <th>Type</th>
-                      <th>Dates</th>
-                      <th>Days</th>
-                      <th>Status</th>
-                      <th className="text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((req) => (
-                      <tr key={req._id}>
-                        <td>
-                          <p className="font-medium text-[#14191F]">
-                            {req.employeeId?.name ?? "Unknown"}
+            <div className="p-5">
+              {filtered.length === 0 ? (
+                <p className="text-sm text-[#475569] text-center py-10">
+                  No leave requests match this filter.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                  {filtered.map((req) => (
+                    <article
+                      key={req._id}
+                      className="border border-[#E2E8F0] rounded-lg p-4 bg-white flex flex-col justify-between gap-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold text-[#0F172A] truncate">
+                            {req.employeeId?.name || "Team Member"}
+                          </h3>
+                          <p className="text-xs text-[#475569] truncate">
+                            {req.employeeId?.department || req.employeeId?.email}
                           </p>
-                          <p className="text-xs text-[#5D6775]">
-                            {req.employeeId?.department || req.employeeId?.email || "—"}
-                          </p>
-                          {req.reason && (
-                            <p className="mt-1 max-w-xs text-xs text-[#4A5562]">
-                              “{req.reason}”
-                            </p>
-                          )}
-                          {req.hrRemarks && (
-                            <p className="mt-1 text-xs text-[#991B1B]">
-                              HR: {req.hrRemarks}
-                            </p>
-                          )}
-                        </td>
-                        <td>
-                          <span className="z-badge">{req.leaveType}</span>
-                        </td>
-                        <td className="font-mono text-xs text-[#4A5562]">
-                          {fmt(req.fromDate)} – {fmt(req.toDate)}
-                        </td>
-                        <td className="font-mono tabular-nums text-[#14191F]">
-                          {req.totalDays}
-                        </td>
-                        <td>
-                          <span className={statusBadge(req.status)}>{req.status}</span>
-                        </td>
-                        <td className="text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            {req.status !== "Approved" && (
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateStatus(req._id, "Approved", req.status)}
-                                className="z-btn z-btn-primary z-btn-sm"
-                              >
-                                Approve
-                              </button>
-                            )}
-                            {req.status !== "Rejected" && (
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateStatus(req._id, "Rejected", req.status)}
-                                className="z-btn z-btn-ghost z-btn-sm text-[#991B1B] hover:bg-[#FEF2F2]"
-                              >
-                                Reject
-                              </button>
-                            )}
+                        </div>
+                        <span
+                          className={
+                            STATUS_BADGE[req.status] || "z-badge z-badge-neutral"
+                          }
+                        >
+                          {req.status}
+                        </span>
+                      </div>
+
+                      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-3 grid grid-cols-2 gap-2.5 text-xs">
+                        <div>
+                          <span className="text-[#475569] block">Type</span>
+                          <span className="font-medium text-[#0F172A]">
+                            {LEAVE_LABELS[req.leaveType] || req.leaveType}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#475569] block">Duration</span>
+                          <span className="font-medium text-[#0F172A] tabular-nums">
+                            {req.totalDays} {req.totalDays === 1 ? "day" : "days"}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#475569] block">From</span>
+                          <span className="font-medium text-[#0F172A] tabular-nums">
+                            {fmt(req.fromDate)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#475569] block">To</span>
+                          <span className="font-medium text-[#0F172A] tabular-nums">
+                            {fmt(req.toDate)}
+                          </span>
+                        </div>
+                        {req.reason && (
+                          <div className="col-span-2 pt-2 border-t border-[#E2E8F0]">
+                            <span className="text-[#475569] block">Reason</span>
+                            <p className="text-[#1E293B] mt-0.5">{req.reason}</p>
                           </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                        )}
+                      </div>
+
+                      {req.hrRemarks && (
+                        <div className="text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded px-3 py-2 text-[#475569]">
+                          <strong>Remarks:</strong> {req.hrRemarks}
+                        </div>
+                      )}
+
+                      <div className="flex gap-2">
+                        {req.status !== "Approved" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateStatus(req._id, "Approved", req.status)
+                            }
+                            className="z-btn z-btn-emerald flex-1 min-h-[36px] text-xs"
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {req.status !== "Rejected" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateStatus(req._id, "Rejected", req.status)
+                            }
+                            className="flex-1 z-btn border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] min-h-[36px] text-xs"
+                          >
+                            Decline
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
         </div>
       )}
     </div>

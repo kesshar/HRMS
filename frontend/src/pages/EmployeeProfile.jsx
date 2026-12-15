@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import API, { resolveAssetUrl } from "../services/api";
-import PageHeader from "../components/PageHeader";
 
 function EmployeeProfile() {
   const [profile, setProfile] = useState(null);
+  const token = localStorage.getItem("employeeToken");
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -15,7 +15,11 @@ function EmployeeProfile() {
 
   const fetchProfile = async () => {
     try {
-      const res = await API.get("/employee-auth/profile");
+      const res = await API.get("/employee-auth/profile", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
       setProfile(res.data);
     } catch (err) {
       console.error("Profile fetch error:", err.response || err.message || err);
@@ -36,10 +40,12 @@ function EmployeeProfile() {
       await API.post("/auth/upload-profile-pic", formData, {
         headers: {
           "Content-Type": "multipart/form-data",
+          Authorization: `Bearer ${token}`,
         },
       });
 
-      await fetchProfile();
+      alert("Profile picture updated.");
+      fetchProfile();
     } catch (err) {
       console.error("Upload error:", err);
       alert(err.response?.data?.message || "Failed to upload image");
@@ -50,109 +56,107 @@ function EmployeeProfile() {
 
   if (!profile) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="min-h-[50vh] flex items-center justify-center">
         {error ? (
-          <p className="text-sm text-[#991B1B]">{error}</p>
+          <p className="text-sm text-[#B91C1C]">{error}</p>
         ) : (
-          <div className="text-center">
-            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#E2E3DE] border-t-[#0F4C45]" />
-            <p className="mt-3 text-sm text-[#4A5562]">Loading profile...</p>
-          </div>
+          <p className="text-sm text-[#475569]">Loading profile...</p>
         )}
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader
-        eyebrow="Account"
-        title="My Profile"
-        description="Your employment record, department assignment, and profile photo."
-      />
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div className="pb-5 border-b border-[#E2E8F0]">
+        <h1 className="text-2xl font-semibold text-[#0F172A]">My Profile</h1>
+        <p className="text-sm text-[#475569] mt-1">
+          Your employee record, department, and skills.
+        </p>
+      </div>
 
-      <div className="z-panel overflow-hidden">
-        <div className="flex flex-col gap-4 border-b border-[#E2E3DE] bg-[#F1F1EE] p-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
-            <div className="relative">
-              {profile.profilePic ? (
-                <img
-                  src={resolveAssetUrl(profile.profilePic)}
-                  alt={profile.name}
-                  className="h-16 w-16 rounded-full border border-[#C9CBC4] object-cover"
-                />
-              ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#0F4C45] text-xl font-semibold text-white">
-                  {profile.name?.charAt(0)?.toUpperCase() || "?"}
-                </div>
-              )}
+      <section className="z-panel p-6 sm:p-8 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-5 pb-6 border-b border-[#E2E8F0]">
+          {profile.profilePic ? (
+            <img
+              src={resolveAssetUrl(profile.profilePic)}
+              alt={profile.name}
+              className="w-20 h-20 rounded-full object-cover border border-[#CBD5E1] flex-shrink-0"
+            />
+          ) : (
+            <div className="w-20 h-20 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center text-2xl font-semibold flex-shrink-0">
+              {profile.name?.charAt(0)?.toUpperCase() || "?"}
             </div>
-            <div>
-              <h2 className="font-heading text-xl font-semibold text-[#14191F]">
-                {profile.name}
-              </h2>
-              <p className="text-sm text-[#4A5562]">{profile.email}</p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <span className="z-badge">{profile.department}</span>
-                <span className={`z-badge ${profile.isActive ? "z-badge-success" : "z-badge-danger"}`}>
-                  {profile.isActive ? "Active" : "Inactive"}
-                </span>
-              </div>
-            </div>
+          )}
+
+          <div className="flex-1 min-w-0">
+            <h2 className="text-xl font-semibold text-[#0F172A] truncate">
+              {profile.name}
+            </h2>
+            <p className="text-sm text-[#1D4ED8] mt-0.5">{profile.email}</p>
+            <p className="text-xs text-[#475569] mt-1">
+              {profile.department} {profile.role ? `· ${profile.role}` : ""}
+            </p>
           </div>
 
-          <label className="z-btn z-btn-secondary z-btn-sm cursor-pointer">
+          <div>
+            <label
+              htmlFor="profile-pic-upload"
+              className="z-btn z-btn-secondary cursor-pointer"
+            >
+              {uploading ? "Uploading..." : "Update photo"}
+            </label>
             <input
+              id="profile-pic-upload"
               type="file"
-              className="hidden"
+              className="sr-only"
               accept="image/*"
-              disabled={uploading}
               onChange={(e) => {
-                if (e.target.files?.[0]) handleUpload(e.target.files[0]);
+                if (e.target.files[0]) handleUpload(e.target.files[0]);
               }}
             />
-            {uploading ? "Uploading..." : "Change Photo"}
-          </label>
+          </div>
         </div>
 
-        <dl className="grid grid-cols-1 divide-y divide-[#ECECE8] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-          <div className="p-6">
-            <dt className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-              Role & Department
-            </dt>
-            <dd className="mt-2 text-sm text-[#14191F]">
-              <p className="font-medium">{profile.role || "Employee"}</p>
-              <p className="mt-0.5 text-[#4A5562]">{profile.department}</p>
-            </dd>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg sm:col-span-2">
+            <h3 className="text-xs font-semibold text-[#475569] mb-2">Skills</h3>
+            {profile.skills && profile.skills.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {profile.skills.map((skill, index) => (
+                  <span key={index} className="z-badge z-badge-info">
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-[#475569]">No skills listed.</p>
+            )}
           </div>
 
-          <div className="p-6">
-            <dt className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-              Joined On
-            </dt>
-            <dd className="mt-2 font-mono text-sm text-[#14191F]">
+          <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
+            <h3 className="text-xs font-semibold text-[#475569] mb-1">
+              Account Status
+            </h3>
+            <span
+              className={
+                profile.isActive ? "z-badge z-badge-success" : "z-badge z-badge-error"
+              }
+            >
+              {profile.isActive ? "Active" : "Inactive"}
+            </span>
+          </div>
+
+          <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
+            <h3 className="text-xs font-semibold text-[#475569] mb-1">
+              Member Since
+            </h3>
+            <p className="text-sm font-medium text-[#0F172A] tabular-nums">
               {new Date(profile.createdAt).toLocaleDateString()}
-            </dd>
+            </p>
           </div>
-        </dl>
-
-        <div className="border-t border-[#ECECE8] p-6">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-            Skills & Expertise
-          </h3>
-          {profile.skills && profile.skills.length > 0 ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {profile.skills.map((skill, index) => (
-                <span key={index} className="z-badge z-badge-brand">
-                  {skill}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="mt-2 text-sm text-[#5D6775]">No skills recorded.</p>
-          )}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

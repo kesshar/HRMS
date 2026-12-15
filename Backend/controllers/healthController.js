@@ -8,7 +8,7 @@ const READINESS_TIMEOUT_MS = 2000;
  * @param {number} timeoutMs
  * @returns {Promise<boolean>}
  */
-const pingDatabaseWithTimeout = async (db, timeoutMs, useAdminPing = false) => {
+const pingDatabaseWithTimeout = async (db, timeoutMs) => {
   let timeoutId;
 
   const timeoutPromise = new Promise((_, reject) => {
@@ -18,11 +18,38 @@ const pingDatabaseWithTimeout = async (db, timeoutMs, useAdminPing = false) => {
   });
 
   try {
-    const pingCall = useAdminPing
-      ? db.admin().ping({ maxTimeMS: timeoutMs })
-      : db.command({ ping: 1 }, { maxTimeMS: timeoutMs });
+    const result = await Promise.race([
+      db.command({ ping: 1 }, { maxTimeMS: timeoutMs }),
+      timeoutPromise,
+    ]);
+    return Boolean(result && result.ok === 1);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+};
 
-    const result = await Promise.race([pingCall, timeoutPromise]);
+/**
+ * Execute an admin ping on the existing Mongoose connection with a strict timeout.
+ * @param {import("mongodb").Db} db
+ * @param {number} timeoutMs
+ * @returns {Promise<boolean>}
+ */
+const pingAdminWithTimeout = async (db, timeoutMs) => {
+  let timeoutId;
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error("Database ping timed out"));
+    }, timeoutMs);
+  });
+
+  try {
+    const pingPromise =
+      typeof db.admin === "function"
+        ? db.admin().ping()
+        : db.command({ ping: 1 }, { maxTimeMS: timeoutMs });
+
+    const result = await Promise.race([pingPromise, timeoutPromise]);
     return Boolean(result && result.ok === 1);
   } finally {
     clearTimeout(timeoutId);
@@ -85,8 +112,8 @@ const getReadiness = async (req, res) => {
 };
 
 /**
- * Dedicated MongoDB Atlas health / keep-alive check using existing Mongoose pool.
- * Executes db.admin().ping() with strict timeout and minimal non-sensitive response.
+ * Lightweight MongoDB Atlas health/keep-alive endpoint for external monitors (e.g. UptimeRobot).
+ * Reuses the existing Mongoose connection pool and executes an admin ping.
  */
 const getDatabaseHealth = async (req, res) => {
   res.set("Cache-Control", "no-store");
@@ -99,10 +126,9 @@ const getDatabaseHealth = async (req, res) => {
   }
 
   try {
-    const isHealthy = await pingDatabaseWithTimeout(
+    const isHealthy = await pingAdminWithTimeout(
       mongoose.connection.db,
-      READINESS_TIMEOUT_MS,
-      true
+      READINESS_TIMEOUT_MS
     );
 
     if (!isHealthy) {
@@ -116,8 +142,8 @@ const getDatabaseHealth = async (req, res) => {
       status: "ok",
       database: "connected",
     });
-  } catch (error) {
-    console.error("Database health ping failed:", error?.name || "UnknownError");
+  } catch {
+    console.error("Database health check failed: database unreachable");
     return res.status(503).json({
       status: "error",
       database: "disconnected",

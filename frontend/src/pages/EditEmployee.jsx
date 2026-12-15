@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
 
 function EditEmployee() {
   const { id } = useParams();
@@ -26,7 +25,7 @@ function EditEmployee() {
         setError(null);
       } catch (err) {
         console.error("Error fetching employee:", err);
-        setError("Failed to load employee data");
+        setError("Failed to load employee details.");
       } finally {
         setIsLoading(false);
       }
@@ -37,17 +36,13 @@ function EditEmployee() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
     if (!formData.name.trim() || !formData.email.trim()) {
-      setError("Name and email are required");
+      setError("Name and email are required.");
       return;
     }
 
@@ -60,7 +55,7 @@ function EditEmployee() {
       });
     } catch (err) {
       console.error("Update failed:", err);
-      setError(err.response?.data?.message || "Failed to update employee");
+      setError(err.response?.data?.message || "Failed to update employee.");
     } finally {
       setIsSubmitting(false);
     }
@@ -68,96 +63,110 @@ function EditEmployee() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#E2E3DE] border-t-[#0F4C45]" />
-          <p className="mt-3 text-sm text-[#4A5562]">Loading employee details...</p>
+          <div className="w-10 h-10 border-2 border-[#E2E8F0] border-t-[#1D4ED8] rounded-full animate-spin mx-auto" />
+          <p className="mt-3 text-sm text-[#475569]">Loading employee details...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader
-        eyebrow="People / Directory"
-        title="Edit Employee"
-        description="Update profile information, department, and role assignment."
-        actions={
-          <button
-            type="button"
-            onClick={() => navigate("/admin/employees")}
-            className="z-btn z-btn-secondary z-btn-sm"
-          >
-            ← Back to Directory
-          </button>
-        }
-      />
+    <div className="max-w-3xl mx-auto space-y-6">
+      <nav aria-label="Breadcrumb" className="text-sm text-[#475569] flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => navigate("/admin/employees")}
+          className="text-[#1D4ED8] hover:text-[#1E40AF] font-medium"
+        >
+          ← Employees
+        </button>
+        <span aria-hidden="true">/</span>
+        <span className="text-[#0F172A] font-medium">Edit Employee</span>
+      </nav>
+
+      <div>
+        <h1 className="text-2xl font-semibold text-[#0F172A]">Edit Employee</h1>
+        <p className="text-sm text-[#475569] mt-1">
+          Update employee profile details. Changes take effect immediately.
+        </p>
+      </div>
 
       <div className="z-panel overflow-hidden">
-        <div className="flex items-center gap-4 border-b border-[#E2E3DE] bg-[#F1F1EE] px-6 py-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0F4C45] text-base font-semibold text-white">
+        <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-center gap-3">
+          <div className="w-11 h-11 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center font-semibold text-base flex-shrink-0">
             {formData.name ? formData.name.charAt(0).toUpperCase() : "?"}
           </div>
-          <div className="min-w-0">
-            <h2 className="truncate font-heading text-base font-semibold text-[#14191F]">
+          <div>
+            <h2 className="text-base font-semibold text-[#0F172A]">
               {formData.name || "Employee"}
             </h2>
-            <p className="truncate text-sm text-[#4A5562]">{formData.email}</p>
-            <p className="mt-0.5 font-mono text-xs text-[#5D6775]">ID: {id}</p>
+            <p className="text-xs text-[#475569]">{formData.email}</p>
           </div>
         </div>
 
         {error && (
-          <div className="border-b border-[#F8C4C4] bg-[#FEF2F2] px-6 py-3 text-sm text-[#991B1B]" role="alert">
-            {error}
+          <div
+            role="alert"
+            className="mx-6 mt-6 bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3.5 flex items-center justify-between gap-3"
+          >
+            <span className="text-sm text-[#B91C1C]">{error}</span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label="Dismiss error"
+              className="text-[#B91C1C] font-medium text-sm"
+            >
+              ×
+            </button>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="edit-name" className="z-label">
-                Full Name <span className="text-[#991B1B]">*</span>
-              </label>
-              <input
-                id="edit-name"
-                type="text"
-                name="name"
-                value={formData.name}
-                onChange={handleChange}
-                className="z-input"
-                required
-              />
-            </div>
-
-            <div>
-              <label htmlFor="edit-email" className="z-label">
-                Email Address <span className="text-[#991B1B]">*</span>
-              </label>
-              <input
-                id="edit-email"
-                type="email"
-                name="email"
-                value={formData.email}
-                onChange={handleChange}
-                className="z-input"
-                required
-              />
-            </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          <div>
+            <label htmlFor="name" className="z-label">
+              Full name <span className="text-[#B91C1C]">*</span>
+            </label>
+            <input
+              id="name"
+              type="text"
+              name="name"
+              value={formData.name}
+              onChange={handleChange}
+              placeholder="Enter full name"
+              className="z-input"
+              required
+            />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="email" className="z-label">
+              Work email <span className="text-[#B91C1C]">*</span>
+            </label>
+            <input
+              id="email"
+              type="email"
+              name="email"
+              value={formData.email}
+              onChange={handleChange}
+              placeholder="Enter email address"
+              className="z-input"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
-              <label htmlFor="edit-dept" className="z-label">
+              <label htmlFor="department" className="z-label">
                 Department
               </label>
               <select
-                id="edit-dept"
+                id="department"
                 name="department"
                 value={formData.department}
                 onChange={handleChange}
-                className="z-select"
+                className="z-input"
               >
                 <option value="">Select department</option>
                 <option value="Engineering">Engineering</option>
@@ -171,21 +180,22 @@ function EditEmployee() {
             </div>
 
             <div>
-              <label htmlFor="edit-role" className="z-label">
+              <label htmlFor="role" className="z-label">
                 Role / Position
               </label>
               <input
-                id="edit-role"
+                id="role"
                 type="text"
                 name="role"
                 value={formData.role}
                 onChange={handleChange}
+                placeholder="e.g., Team Lead"
                 className="z-input"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 border-t border-[#ECECE8] pt-5">
+          <div className="flex items-center justify-end gap-3 pt-5 border-t border-[#E2E8F0]">
             <button
               type="button"
               onClick={() => navigate("/admin/employees")}

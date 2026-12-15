@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { io } from "socket.io-client";
-import { format } from "date-fns";
 import API, { BACKEND_URL, SOCKET_URL } from "../services/api";
+import { format } from "date-fns";
 
 const Chat = () => {
   const [chats, setChats] = useState([]);
@@ -38,7 +38,7 @@ const Chat = () => {
     newSocket.on("user-typing", (data) => {
       if (selectedChat && data.chatId === selectedChat._id) {
         setTypingUsers((prev) => [
-          ...prev.filter((id) => id !== data.userId),
+          ...prev.filter((u) => u !== data.userName),
           data.userName,
         ]);
       }
@@ -46,13 +46,11 @@ const Chat = () => {
 
     newSocket.on("user-stop-typing", (data) => {
       if (selectedChat && data.chatId === selectedChat._id) {
-        setTypingUsers((prev) => prev.filter((name) => name !== data.userName));
+        setTypingUsers((prev) => prev.filter((u) => u !== data.userName));
       }
     });
 
-    return () => {
-      newSocket.disconnect();
-    };
+    return () => newSocket.close();
   }, [selectedChat]);
 
   useEffect(() => {
@@ -81,8 +79,10 @@ const Chat = () => {
   const fetchChats = async () => {
     try {
       const response = await API.get("/chat/");
-      const list = Array.isArray(response.data) ? response.data : [];
-      setChats(list.filter((chat) => !chat.linkedReport));
+      const filteredChats = (response.data || []).filter(
+        (chat) => !chat.linkedReport
+      );
+      setChats(filteredChats);
     } catch (error) {
       console.error("Error fetching chats:", error);
     }
@@ -105,68 +105,17 @@ const Chat = () => {
   const fetchMessages = async (chatId) => {
     try {
       const response = await API.get(`/chat/${chatId}`);
-      setMessages(response.data?.messages || []);
+      setMessages(response.data.messages || []);
     } catch (error) {
       console.error("Error fetching messages:", error);
     }
-  };
-
-  const sendMessage = async () => {
-    if (!newMessage.trim() || !selectedChat) return;
-
-    try {
-      const response = await API.post("/chat/message", {
-        chatId: selectedChat._id,
-        content: newMessage,
-      });
-
-      const sentMessage = response.data?.message || response.data;
-      if (sentMessage) {
-        setMessages((prev) => [...prev, sentMessage]);
-
-        if (socket) {
-          socket.emit("send-message", {
-            chatId: selectedChat._id,
-            message: sentMessage,
-          });
-        }
-      }
-
-      setNewMessage("");
-      setIsTyping(false);
-      fetchChats();
-    } catch (error) {
-      console.error("Error sending message:", error);
-    }
-  };
-
-  const handleTyping = () => {
-    if (!isTyping && socket && selectedChat) {
-      setIsTyping(true);
-      socket.emit("typing", {
-        chatId: selectedChat._id,
-        userId: localStorage.getItem("userId"),
-        userName: "Someone",
-      });
-    }
-
-    clearTimeout(typingTimeoutRef.current);
-    typingTimeoutRef.current = setTimeout(() => {
-      if (isTyping && socket && selectedChat) {
-        setIsTyping(false);
-        socket.emit("stop-typing", {
-          chatId: selectedChat._id,
-          userId: localStorage.getItem("userId"),
-          userName: "Someone",
-        });
-      }
-    }, 1000);
   };
 
   const createOneOnOneChat = async (participantId) => {
     try {
       const userRole = localStorage.getItem("userRole")?.toUpperCase();
       const isAdmin = userRole === "ADMIN" || userRole === "HR";
+
       const response = await API.post("/chat/one-on-one", {
         participantId,
         isAdminChat: isAdmin,
@@ -179,9 +128,21 @@ const Chat = () => {
     }
   };
 
-  const createGroupChat = async () => {
-    if (!groupName.trim() || selectedParticipants.length < 2) return;
+  const createAdminChat = async () => {
+    try {
+      const myId = localStorage.getItem("userId");
+      const response = await API.post("/chat/one-on-one", {
+        participantId: myId,
+        isAdminChat: true,
+      });
+      setSelectedChat(response.data);
+      fetchChats();
+    } catch (error) {
+      console.error("Error creating admin chat:", error);
+    }
+  };
 
+  const createGroupChat = async () => {
     try {
       const response = await API.post("/chat/group", {
         name: groupName,
@@ -197,34 +158,66 @@ const Chat = () => {
     }
   };
 
-  const createAdminChat = async () => {
+  const sendMessage = async () => {
+    if (!newMessage.trim() || !selectedChat) return;
+
     try {
-      const response = await API.post("/chat/one-on-one", {
-        participantId: localStorage.getItem("userId"),
-        isAdminChat: true,
+      const response = await API.post("/chat/message", {
+        chatId: selectedChat._id,
+        content: newMessage,
       });
-      setSelectedChat(response.data);
+      const sentMessage = response.data?.message || response.data;
+      if (sentMessage) {
+        setMessages((prev) => [...prev, sentMessage]);
+        if (socket) {
+          socket.emit("send-message", {
+            chatId: selectedChat._id,
+            message: sentMessage,
+          });
+        }
+      }
+      setNewMessage("");
+      setIsTyping(false);
       fetchChats();
     } catch (error) {
-      console.error("Error creating admin chat:", error);
+      console.error("Error sending message:", error);
     }
   };
 
+  const handleTyping = () => {
+    if (!isTyping && socket && selectedChat) {
+      setIsTyping(true);
+      socket.emit("typing", { chatId: selectedChat._id, userName: "You" });
+    }
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = setTimeout(() => {
+      if (socket && selectedChat) {
+        socket.emit("stop-typing", { chatId: selectedChat._id, userName: "You" });
+      }
+      setIsTyping(false);
+    }, 1000);
+  };
+
   const getChatName = (chat) => {
-    if (!chat) return "";
+    if (!chat) return "Unknown";
     if (chat.linkedReport) return `Report: ${chat.linkedReport.reason || "Issue"}`;
-    if (chat.isGroupChat) return chat.groupName || "Unnamed Group";
     if (chat.isAdminChat) {
       const userRole = localStorage.getItem("userRole")?.toUpperCase();
       if (userRole === "ADMIN" || userRole === "HR") {
-        return chat.participants?.[0]?.name || "Employee Support";
+        return chat.participants?.[0]?.name || "Team Member";
       }
-      return "Admin / HR Support";
+      return "HR Support";
     }
+    if (chat.isGroupChat) return chat.groupName || "Group Chat";
     const currentUserId = localStorage.getItem("userId");
-    const otherParticipant = chat.participants?.find((p) => p._id !== currentUserId);
-    return otherParticipant?.name || "Unknown User";
+    const otherParticipant = chat.participants?.find(
+      (p) => p._id !== currentUserId
+    );
+    return otherParticipant?.name || "Team Member";
   };
+
+  const getProfileImageValue = (person) =>
+    person?.profilePic || person?.profileImage || person?.avatar || person?.photo || null;
 
   const resolveProfileImageUrl = (profileImage) => {
     if (!profileImage) return null;
@@ -235,8 +228,36 @@ const Chat = () => {
     return `${baseURL}${path}`;
   };
 
-  const getProfileImageValue = (person) =>
-    person?.profilePic || person?.profileImage || person?.avatar || person?.photo || null;
+  const getInitials = (name) => {
+    const safe = String(name || "").trim();
+    if (!safe) return "?";
+    const parts = safe.split(/\s+/).filter(Boolean);
+    return `${parts[0]?.[0] || "?"}${parts.length > 1 ? parts[parts.length - 1]?.[0] : ""}`.toUpperCase();
+  };
+
+  const Avatar = ({ src, name, className, fallbackClassName }) => {
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+      setFailed(false);
+    }, [src]);
+
+    if (!src || failed) {
+      return (
+        <div className={fallbackClassName || className} aria-hidden="true">
+          {getInitials(name)}
+        </div>
+      );
+    }
+
+    return (
+      <img
+        src={src}
+        alt={name || "User avatar"}
+        className={`${className} bg-white`}
+        onError={() => setFailed(true)}
+      />
+    );
+  };
 
   const getChatImage = (chat) => {
     if (!chat || chat.isGroupChat) return null;
@@ -248,51 +269,17 @@ const Chat = () => {
       return null;
     }
     const currentUserId = localStorage.getItem("userId");
-    const otherParticipant = chat.participants?.find((p) => p._id !== currentUserId);
+    const otherParticipant = chat.participants?.find(
+      (p) => p._id !== currentUserId
+    );
     return resolveProfileImageUrl(getProfileImageValue(otherParticipant));
   };
 
-  const getInitials = (name) => {
-    const parts = String(name || "")
-      .replace(/[^a-zA-Z0-9\s]/g, " ")
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
-    if (parts.length === 0) return "?";
-    return parts.length === 1
-      ? parts[0].slice(0, 2).toUpperCase()
-      : `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  };
-
-  const Avatar = ({ src, name }) => {
-    const [failed, setFailed] = useState(false);
-    useEffect(() => {
-      setFailed(false);
-    }, [src]);
-
-    if (src && !failed) {
-      return (
-        <img
-          src={src}
-          alt={name || "Avatar"}
-          onError={() => setFailed(true)}
-          className="h-9 w-9 shrink-0 rounded-full border border-[#E2E3DE] object-cover"
-        />
-      );
-    }
-
-    return (
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EAF3F1] text-xs font-semibold text-[#0F4C45]">
-        {getInitials(name)}
-      </div>
-    );
-  };
-
-  const getMessageSenderName = (message) => {
-    if (!message) return "Unknown";
-    if (message.senderRole === "ADMIN" || message.senderRole === "HR") return "HR Admin";
-    if (typeof message.sender === "object" && message.sender?.name) return message.sender.name;
-    return "User";
+  const getMessageSender = (message) => {
+    const senderId = message?.sender?._id || message?.sender;
+    if (!senderId) return null;
+    if (message?.sender && typeof message.sender === "object") return message.sender;
+    return selectedChat?.participants?.find((p) => p._id === senderId) || null;
   };
 
   const isMyMessage = (message) => {
@@ -309,94 +296,105 @@ const Chat = () => {
     return false;
   };
 
-  const userIsNonAdmin =
-    localStorage.getItem("userRole")?.toUpperCase() !== "ADMIN" &&
-    localStorage.getItem("userRole")?.toUpperCase() !== "HR";
+  const userRoleUpper = localStorage.getItem("userRole")?.toUpperCase();
+  const isAdminUser = userRoleUpper === "ADMIN" || userRoleUpper === "HR";
 
   return (
-    <div className="z-panel flex h-[calc(100vh-8.5rem)] min-h-[480px] overflow-hidden">
-      {/* Conversations Column */}
+    <div className="max-w-7xl mx-auto h-[calc(100vh-8.5rem)] min-h-[520px] bg-white border border-[#E2E8F0] rounded-lg flex overflow-hidden">
+      {/* Conversations List */}
       <aside
         className={`${
           selectedChat ? "hidden md:flex" : "flex"
-        } w-full flex-col border-r border-[#E2E3DE] bg-white md:w-80`}
+        } w-full md:w-80 border-r border-[#E2E8F0] flex-col bg-white flex-shrink-0`}
+        aria-label="Conversations"
       >
-        <div className="border-b border-[#E2E3DE] px-4 py-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h1 className="font-heading text-base font-semibold text-[#14191F]">
-                Team Chat
-              </h1>
-              <p className="text-xs text-[#5D6775]">
-                {chats.length} conversation{chats.length !== 1 ? "s" : ""}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowNewChatModal(true)}
-                className="z-btn z-btn-primary z-btn-sm"
-                title="New direct chat"
-              >
-                + Direct
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowGroupChatModal(true)}
-                className="z-btn z-btn-secondary z-btn-sm"
-                title="Create group chat"
-              >
-                Group
-              </button>
-            </div>
+        <div className="px-4 py-3.5 border-b border-[#E2E8F0] bg-[#F1F5F9] flex items-center justify-between gap-2">
+          <div>
+            <h1 className="text-base font-semibold text-[#0F172A]">Messages</h1>
+            <p className="text-xs text-[#475569] tabular-nums">
+              {chats.length} conversation{chats.length !== 1 ? "s" : ""}
+            </p>
           </div>
-
-          {userIsNonAdmin && (
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={createAdminChat}
-              className="z-btn z-btn-ghost z-btn-sm mt-2 w-full justify-start border border-[#E2E3DE] text-[#0F4C45]"
+              onClick={() => setShowNewChatModal(true)}
+              title="New message"
+              aria-label="Start new conversation"
+              className="w-9 h-9 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white flex items-center justify-center"
             >
-              Message HR / Admin Support
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setShowGroupChatModal(true)}
+              title="New group chat"
+              aria-label="Create group chat"
+              className="w-9 h-9 rounded-lg bg-[#047857] hover:bg-[#065F46] text-white flex items-center justify-center"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </button>
+            {!isAdminUser && (
+              <button
+                type="button"
+                onClick={createAdminChat}
+                title="Contact HR Support"
+                aria-label="Contact HR Support"
+                className="px-2.5 h-9 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-medium text-[#0F172A]"
+              >
+                HR
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex-1 divide-y divide-[#ECECE8] overflow-y-auto">
+        <div className="flex-1 overflow-y-auto divide-y divide-[#E2E8F0]">
           {chats.length === 0 ? (
-            <p className="p-6 text-center text-sm text-[#5D6775]">
-              No conversations yet. Start a direct or group chat.
+            <p className="p-6 text-center text-sm text-[#475569]">
+              No conversations yet.
             </p>
           ) : (
             chats.map((chat) => {
               const active = selectedChat?._id === chat._id;
+              const name = getChatName(chat);
               return (
                 <button
                   key={chat._id}
                   type="button"
                   onClick={() => setSelectedChat(chat)}
-                  className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors ${
-                    active ? "bg-[#EAF3F1]" : "hover:bg-[#F7F7F5]"
+                  className={`w-full text-left flex items-center gap-3 px-4 py-3 border-l-[3px] transition-colors min-h-[60px] ${
+                    active
+                      ? "bg-[#EFF6FF] border-[#1D4ED8]"
+                      : "bg-white border-transparent hover:bg-[#F8FAFC]"
                   }`}
                 >
-                  <Avatar src={getChatImage(chat)} name={getChatName(chat)} />
+                  <Avatar
+                    src={getChatImage(chat)}
+                    name={name}
+                    className="w-9 h-9 rounded-full object-cover border border-[#E2E8F0] flex-shrink-0"
+                    fallbackClassName="w-9 h-9 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] flex items-center justify-center text-xs font-semibold flex-shrink-0"
+                  />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`truncate text-sm font-medium ${
-                          active ? "text-[#0F4C45]" : "text-[#14191F]"
+                        className={`text-sm font-semibold truncate ${
+                          active ? "text-[#1D4ED8]" : "text-[#0F172A]"
                         }`}
                       >
-                        {getChatName(chat)}
+                        {name}
                       </span>
                       {chat.lastMessage?.timestamp &&
                         !isNaN(new Date(chat.lastMessage.timestamp)) && (
-                          <span className="shrink-0 font-mono text-[11px] text-[#5D6775]">
+                          <span className="text-xs text-[#64748B] tabular-nums flex-shrink-0">
                             {format(new Date(chat.lastMessage.timestamp), "HH:mm")}
                           </span>
                         )}
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-[#5D6775]">
+                    <p className="text-xs text-[#475569] truncate mt-0.5">
                       {chat.lastMessage ? chat.lastMessage.content : "No messages yet"}
                     </p>
                   </div>
@@ -407,61 +405,71 @@ const Chat = () => {
         </div>
       </aside>
 
-      {/* Active Thread Column */}
-      <section
+      {/* Active Conversation */}
+      <div
         className={`${
           selectedChat ? "flex" : "hidden md:flex"
-        } min-w-0 flex-1 flex-col bg-[#F7F7F5]`}
+        } flex-1 flex-col min-w-0 bg-[#F8FAFC]`}
       >
         {selectedChat ? (
           <>
-            <div className="flex items-center justify-between gap-3 border-b border-[#E2E3DE] bg-white px-5 py-3">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedChat(null)}
-                  className="z-btn z-btn-ghost z-btn-sm md:hidden"
-                >
-                  ← Back
-                </button>
-                <Avatar src={getChatImage(selectedChat)} name={getChatName(selectedChat)} />
-                <div>
-                  <h2 className="font-heading text-sm font-semibold text-[#14191F]">
-                    {getChatName(selectedChat)}
-                  </h2>
-                  <p className="text-xs text-[#5D6775]">
-                    {typingUsers.length > 0
-                      ? `${typingUsers.join(", ")} typing...`
-                      : "Connected"}
+            <div className="bg-white border-b border-[#E2E8F0] px-4 sm:px-6 h-16 flex items-center gap-3 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedChat(null)}
+                aria-label="Back to conversations"
+                className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#CBD5E1] text-[#0F172A]"
+              >
+                ←
+              </button>
+              <Avatar
+                src={getChatImage(selectedChat)}
+                name={getChatName(selectedChat)}
+                className="w-9 h-9 rounded-full object-cover border border-[#E2E8F0] flex-shrink-0"
+                fallbackClassName="w-9 h-9 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] flex items-center justify-center text-xs font-semibold flex-shrink-0"
+              />
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-[#0F172A] truncate">
+                  {getChatName(selectedChat)}
+                </h2>
+                {typingUsers.length > 0 ? (
+                  <p className="text-xs text-[#1D4ED8]">
+                    {typingUsers.join(", ")} typing...
                   </p>
-                </div>
+                ) : (
+                  <p className="text-xs text-[#047857]">Active</p>
+                )}
               </div>
             </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-3">
               {messages.map((message, index) => {
-                const isMine = isMyMessage(message);
+                const mine = isMyMessage(message);
+                const senderName =
+                  message.senderRole === "ADMIN" || message.senderRole === "HR"
+                    ? "HR Admin"
+                    : getMessageSender(message)?.name || getChatName(selectedChat);
                 return (
                   <div
                     key={message._id || index}
-                    className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}
+                    className={`flex flex-col ${mine ? "items-end" : "items-start"}`}
                   >
-                    {!isMine && (
-                      <span className="mb-1 text-[11px] font-medium text-[#5D6775]">
-                        {getMessageSenderName(message)}
+                    {!mine && (
+                      <span className="mb-1 text-[11px] font-medium text-[#475569]">
+                        {senderName}
                       </span>
                     )}
                     <div
-                      className={`max-w-xs rounded-lg px-3.5 py-2 text-sm lg:max-w-md ${
-                        isMine
-                          ? "bg-[#0F4C45] text-white"
-                          : "border border-[#E2E3DE] bg-white text-[#14191F]"
+                      className={`max-w-[82%] sm:max-w-md px-4 py-2.5 rounded-lg text-sm leading-relaxed ${
+                        mine
+                          ? "bg-[#1D4ED8] text-white"
+                          : "bg-white text-[#1E293B] border border-[#E2E8F0]"
                       }`}
                     >
-                      <p className="leading-relaxed">{message.content}</p>
+                      <p>{message.content}</p>
                     </div>
                     {message.timestamp && !isNaN(new Date(message.timestamp)) && (
-                      <span className="mt-1 font-mono text-[11px] text-[#5D6775]">
+                      <span className="text-[11px] text-[#64748B] mt-1 tabular-nums">
                         {format(new Date(message.timestamp), "HH:mm")}
                       </span>
                     )}
@@ -471,82 +479,99 @@ const Chat = () => {
               <div ref={messagesEndRef} />
             </div>
 
-            <div className="border-t border-[#E2E3DE] bg-white px-4 py-3">
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={newMessage}
-                  onChange={(e) => {
-                    setNewMessage(e.target.value);
-                    handleTyping();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") sendMessage();
-                  }}
-                  placeholder="Write a message..."
-                  className="z-input flex-1"
-                />
-                <button
-                  type="button"
-                  onClick={sendMessage}
-                  disabled={!newMessage.trim()}
-                  className="z-btn z-btn-primary"
-                >
-                  Send
-                </button>
-              </div>
+            <div className="bg-white border-t border-[#E2E8F0] p-3 sm:p-4 flex items-center gap-2.5">
+              <label htmlFor="chat-msg-input" className="sr-only">
+                Type a message
+              </label>
+              <input
+                id="chat-msg-input"
+                type="text"
+                value={newMessage}
+                onChange={(e) => {
+                  setNewMessage(e.target.value);
+                  handleTyping();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") sendMessage();
+                }}
+                placeholder="Write a message..."
+                className="z-input flex-1"
+              />
+              <button
+                type="button"
+                onClick={sendMessage}
+                disabled={!newMessage.trim()}
+                className="z-btn z-btn-primary"
+              >
+                Send
+              </button>
             </div>
           </>
         ) : (
-          <div className="flex flex-1 items-center justify-center p-6">
-            <div className="text-center">
-              <p className="font-heading text-base font-semibold text-[#14191F]">
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="text-center max-w-xs">
+              <p className="text-base font-semibold text-[#0F172A]">
                 Select a conversation
               </p>
-              <p className="mt-1 text-sm text-[#5D6775]">
-                Choose a thread on the left or start a new direct or group chat.
+              <p className="text-sm text-[#475569] mt-1">
+                Choose an existing conversation or start a new message.
               </p>
             </div>
           </div>
         )}
-      </section>
+      </div>
 
       {/* New Chat Modal */}
       {showNewChatModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-chat-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowNewChatModal(false);
           }}
         >
-          <div className="z-panel flex max-h-[28rem] w-full max-w-sm flex-col overflow-hidden">
-            <div className="flex items-center justify-between border-b border-[#E2E3DE] px-5 py-3.5">
-              <h3 className="font-heading text-base font-semibold text-[#14191F]">
-                Start Direct Chat
-              </h3>
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-sm max-h-[80vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-center justify-between">
+              <h2 id="new-chat-title" className="text-base font-semibold text-[#0F172A]">
+                Start Conversation
+              </h2>
               <button
                 type="button"
                 onClick={() => setShowNewChatModal(false)}
-                className="z-btn z-btn-ghost z-btn-sm"
+                aria-label="Close"
+                className="w-8 h-8 rounded text-[#475569] hover:bg-white"
               >
-                Close
+                ×
               </button>
             </div>
-            <div className="flex-1 divide-y divide-[#ECECE8] overflow-y-auto">
-              {employees.map((employee) => (
+            <div className="overflow-y-auto flex-1 divide-y divide-[#E2E8F0]">
+              {employees.map((emp) => (
                 <button
-                  key={employee._id}
+                  key={emp._id}
                   type="button"
-                  onClick={() => createOneOnOneChat(employee._id)}
-                  className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-[#F7F7F5]"
+                  onClick={() => createOneOnOneChat(emp._id)}
+                  className="w-full text-left px-5 py-3 hover:bg-[#F8FAFC] flex items-center gap-3 min-h-[48px]"
                 >
                   <Avatar
-                    src={resolveProfileImageUrl(getProfileImageValue(employee))}
-                    name={employee.name}
+                    src={resolveProfileImageUrl(getProfileImageValue(emp))}
+                    name={emp.name}
+                    className="w-8 h-8 rounded-full object-cover border border-[#E2E8F0]"
+                    fallbackClassName="w-8 h-8 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] flex items-center justify-center text-xs font-semibold"
                   />
-                  <span className="text-sm font-medium text-[#14191F]">{employee.name}</span>
+                  <span className="text-sm font-medium text-[#0F172A]">{emp.name}</span>
                 </button>
               ))}
+            </div>
+            <div className="p-4 border-t border-[#E2E8F0] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowNewChatModal(false)}
+                className="z-btn z-btn-secondary w-full"
+              >
+                Cancel
+              </button>
             </div>
           </div>
         </div>
@@ -555,7 +580,10 @@ const Chat = () => {
       {/* Group Chat Modal */}
       {showGroupChatModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="group-chat-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setShowGroupChatModal(false);
@@ -564,11 +592,11 @@ const Chat = () => {
             }
           }}
         >
-          <div className="z-panel w-full max-w-sm overflow-hidden">
-            <div className="flex items-center justify-between border-b border-[#E2E3DE] px-5 py-3.5">
-              <h3 className="font-heading text-base font-semibold text-[#14191F]">
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-sm overflow-hidden">
+            <div className="px-5 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-center justify-between">
+              <h2 id="group-chat-title" className="text-base font-semibold text-[#0F172A]">
                 Create Group Chat
-              </h3>
+              </h2>
               <button
                 type="button"
                 onClick={() => {
@@ -576,47 +604,60 @@ const Chat = () => {
                   setGroupName("");
                   setSelectedParticipants([]);
                 }}
-                className="z-btn z-btn-ghost z-btn-sm"
+                aria-label="Close"
+                className="w-8 h-8 rounded text-[#475569] hover:bg-white"
               >
-                Close
+                ×
               </button>
             </div>
 
-            <div className="p-5">
-              <input
-                type="text"
-                placeholder="Group name"
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-                className="z-input mb-3"
-              />
-              <div className="max-h-48 divide-y divide-[#ECECE8] overflow-y-auto rounded-md border border-[#E2E3DE]">
-                {employees.map((employee) => (
-                  <label
-                    key={employee._id}
-                    className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-[#F7F7F5]"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedParticipants.includes(employee._id)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedParticipants([...selectedParticipants, employee._id]);
-                        } else {
-                          setSelectedParticipants(
-                            selectedParticipants.filter((id) => id !== employee._id)
-                          );
-                        }
-                      }}
-                      className="h-4 w-4 accent-[#0F4C45]"
-                    />
-                    <span className="text-sm font-medium text-[#14191F]">
-                      {employee.name}
-                    </span>
-                  </label>
-                ))}
+            <div className="p-5 space-y-4">
+              <div>
+                <label htmlFor="gc-name" className="z-label">
+                  Group name
+                </label>
+                <input
+                  id="gc-name"
+                  type="text"
+                  placeholder="e.g., Product Team"
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  className="z-input"
+                />
               </div>
-              <div className="mt-4 flex justify-end gap-2">
+
+              <div>
+                <span className="z-label">Select participants (at least 2)</span>
+                <div className="max-h-48 overflow-y-auto border border-[#CBD5E1] rounded-lg divide-y divide-[#E2E8F0]">
+                  {employees.map((employee) => (
+                    <label
+                      key={employee._id}
+                      className="flex items-center gap-3 px-3 py-2.5 hover:bg-[#F8FAFC] cursor-pointer text-sm text-[#1E293B]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedParticipants.includes(employee._id)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedParticipants([
+                              ...selectedParticipants,
+                              employee._id,
+                            ]);
+                          } else {
+                            setSelectedParticipants(
+                              selectedParticipants.filter((id) => id !== employee._id)
+                            );
+                          }
+                        }}
+                        className="w-4 h-4 accent-[#1D4ED8]"
+                      />
+                      <span>{employee.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -624,7 +665,7 @@ const Chat = () => {
                     setGroupName("");
                     setSelectedParticipants([]);
                   }}
-                  className="z-btn z-btn-secondary z-btn-sm"
+                  className="z-btn z-btn-secondary flex-1"
                 >
                   Cancel
                 </button>
@@ -632,7 +673,7 @@ const Chat = () => {
                   type="button"
                   onClick={createGroupChat}
                   disabled={!groupName.trim() || selectedParticipants.length < 2}
-                  className="z-btn z-btn-primary z-btn-sm"
+                  className="z-btn z-btn-primary flex-1"
                 >
                   Create Group
                 </button>

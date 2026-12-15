@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { format, subDays } from "date-fns";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
 
 const ACTION_WINDOW_SECONDS = 60;
 
@@ -29,7 +28,10 @@ const EMPTY_TIMER = {
 const getRemainingFromTimer = (timer, serverOffsetRef) => {
   if (!timer?.expiresAt || timer.status !== "running") return 0;
   const serverNow = Date.now() - serverOffsetRef.current;
-  return Math.max(0, Math.ceil((new Date(timer.expiresAt).getTime() - serverNow) / 1000));
+  return Math.max(
+    0,
+    Math.ceil((new Date(timer.expiresAt).getTime() - serverNow) / 1000)
+  );
 };
 
 const useAttendanceTimer = () => {
@@ -47,7 +49,10 @@ const useAttendanceTimer = () => {
     const remainingSeconds = getRemainingFromTimer(nextTimer, serverOffsetRef);
     setTimer({
       ...nextTimer,
-      status: nextTimer.status === "running" && remainingSeconds <= 0 ? "expired" : nextTimer.status,
+      status:
+        nextTimer.status === "running" && remainingSeconds <= 0
+          ? "expired"
+          : nextTimer.status,
       remainingSeconds,
     });
   }, []);
@@ -60,7 +65,9 @@ const useAttendanceTimer = () => {
       applyTimer(response.data);
       return response.data;
     } catch (err) {
-      setTimerError(err.response?.data?.message || "Unable to load attendance timer.");
+      setTimerError(
+        err.response?.data?.message || "Unable to load check-in status."
+      );
       return null;
     } finally {
       setTimerLoading(false);
@@ -77,7 +84,8 @@ const useAttendanceTimer = () => {
     } catch (err) {
       const existingTimer = err.response?.data?.timer;
       if (existingTimer) applyTimer(existingTimer);
-      const message = err.response?.data?.message || "Unable to start attendance timer.";
+      const message =
+        err.response?.data?.message || "Unable to open daily check-in.";
       setTimerError(message);
       return { ok: false, message };
     } finally {
@@ -92,33 +100,33 @@ const useAttendanceTimer = () => {
   useEffect(() => {
     if (timer.status !== "running") return undefined;
 
-    const intervalId = setInterval(() => {
-      const remainingSeconds = getRemainingFromTimer(timer, serverOffsetRef);
-      setTimer((prev) => ({
-        ...prev,
-        status: remainingSeconds <= 0 ? "expired" : prev.status,
-        remainingSeconds,
-      }));
-    }, 500);
+    const intervalId = window.setInterval(() => {
+      setTimer((current) => {
+        const remainingSeconds = getRemainingFromTimer(current, serverOffsetRef);
+        if (remainingSeconds <= 0) {
+          return { ...current, status: "expired", remainingSeconds: 0 };
+        }
+        return { ...current, remainingSeconds };
+      });
+    }, 1000);
 
-    return () => clearInterval(intervalId);
-  }, [timer.expiresAt, timer.status]);
+    return () => window.clearInterval(intervalId);
+  }, [timer.status]);
 
   return { timer, timerLoading, timerError, fetchTimer, startTimer, setTimerError };
 };
 
-const Notice = ({ type = "info", message, onClose }) => {
-  const styles =
-    type === "error"
-      ? "border-[#F8C4C4] bg-[#FEF2F2] text-[#991B1B]"
-      : type === "success"
-      ? "border-[#B4DFCA] bg-[#ECF7F1] text-[#0F5E3C]"
-      : "border-[#BFDBEE] bg-[#EFF6FB] text-[#1E4E79]";
+const Notice = ({ type, message, onClose }) => {
+  const palette = {
+    success: "bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]",
+    error: "bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]",
+    info: "bg-[#EFF6FF] border-[#BFDBFE] text-[#1D4ED8]",
+  }[type || "info"];
 
   return (
     <div
-      role="status"
-      className={`flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-sm ${styles}`}
+      role={type === "error" ? "alert" : "status"}
+      className={`flex items-center justify-between gap-3 px-4 py-3 rounded-lg border text-sm font-medium ${palette}`}
     >
       <span>{message}</span>
       {onClose && (
@@ -126,9 +134,9 @@ const Notice = ({ type = "info", message, onClose }) => {
           type="button"
           onClick={onClose}
           aria-label="Dismiss message"
-          className="text-xs font-semibold hover:underline"
+          className="px-2 py-0.5 font-semibold"
         >
-          Dismiss
+          ×
         </button>
       )}
     </div>
@@ -136,84 +144,87 @@ const Notice = ({ type = "info", message, onClose }) => {
 };
 
 const TimerStatusPanel = ({ isAdmin = false }) => {
-  const { timer, timerLoading, timerError, startTimer, setTimerError } = useAttendanceTimer();
+  const { timer, timerLoading, timerError, startTimer, setTimerError } =
+    useAttendanceTimer();
   const [notice, setNotice] = useState("");
-  const timerProgress = Math.min(
-    100,
-    Math.max(0, ((timer.remainingSeconds || 0) / (timer.durationSeconds || ACTION_WINDOW_SECONDS)) * 100)
-  );
   const canStart = isAdmin && !timer.hasStartedToday && !timerLoading;
 
   const statusText =
     {
-      not_started: "Not started",
-      running: "Window open",
-      expired: "Window closed",
+      not_started: "Not opened yet",
+      running: "Check-in open",
+      expired: "Closed for today",
     }[timer.status] || "Unavailable";
 
   const helperText =
     {
       not_started: isAdmin
-        ? "Start today's 60-second attendance check-in window when your team is ready."
-        : "Waiting for HR to open today's attendance window.",
-      running: "Employees can submit coordinate check-ins until the countdown reaches zero.",
-      expired: "Today's attendance window has closed.",
-    }[timer.status] || "Unable to read the current timer state.";
+        ? "Open today's check-in session when your team is ready."
+        : "Your HR administrator has not opened today's check-in session yet.",
+      running: "The daily check-in session is currently open.",
+      expired: "Today's check-in session has concluded.",
+    }[timer.status] || "Unable to read today's check-in status.";
+
+  const timerProgress = Math.min(
+    100,
+    Math.max(
+      0,
+      ((timer.remainingSeconds || 0) / (timer.durationSeconds || ACTION_WINDOW_SECONDS)) *
+        100
+    )
+  );
 
   const handleStart = async () => {
     const result = await startTimer();
-    setNotice(result.ok ? "Attendance timer started for today." : result.message);
+    setNotice(
+      result.ok ? "Daily check-in opened for your team." : result.message
+    );
   };
 
   return (
-    <section className="z-panel space-y-4 p-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <section className="z-panel p-6 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-            Synchronized Attendance Window
-          </p>
-          <h2 className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#14191F]">
-            {timer.status === "running" ? `${timer.remainingSeconds}s remaining` : statusText}
+          <p className="text-xs font-medium text-[#475569]">Daily Session</p>
+          <h2 className="text-lg font-semibold text-[#0F172A] mt-0.5 tabular-nums">
+            {timer.status === "running"
+              ? `Open (${timer.remainingSeconds}s remaining)`
+              : statusText}
           </h2>
-          <p className="mt-1 text-sm text-[#4A5562]">{helperText}</p>
+          <p className="text-sm text-[#475569] mt-1">{helperText}</p>
           {timer.startedAt && (
-            <p className="mt-1.5 font-mono text-xs text-[#5D6775]">
-              Started {format(new Date(timer.startedAt), "hh:mm a")} · Expires{" "}
+            <p className="text-xs text-[#475569] mt-2 tabular-nums">
+              Opened {format(new Date(timer.startedAt), "hh:mm a")} · Closed{" "}
               {format(new Date(timer.expiresAt), "hh:mm a")}
             </p>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-4">
-          <div className="text-right">
-            <span
-              className={`z-badge ${
-                timer.status === "running"
-                  ? "z-badge-success"
-                  : timer.status === "expired"
-                  ? "z-badge-danger"
-                  : "z-badge-warning"
-              }`}
-            >
-              {statusText}
-            </span>
-            <p className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#14191F]">
-              {timer.status === "running" ? `${timer.remainingSeconds}s` : "0s"}
-            </p>
-          </div>
-        </div>
+        <span
+          className={
+            timer.status === "running"
+              ? "z-badge z-badge-success self-start"
+              : timer.status === "expired"
+                ? "z-badge z-badge-neutral self-start"
+                : "z-badge z-badge-warn self-start"
+          }
+        >
+          {statusText}
+        </span>
       </div>
 
-      <div className="h-2 w-full overflow-hidden rounded-full bg-[#ECECE8]">
+      <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
         <div
           style={{ width: `${timer.status === "running" ? timerProgress : 0}%` }}
           className={`h-full transition-all duration-300 ${
-            timer.remainingSeconds <= 10 ? "bg-[#B91C1C]" : "bg-[#0F4C45]"
+            timer.remainingSeconds <= 10 ? "bg-[#B91C1C]" : "bg-[#1D4ED8]"
           }`}
         />
       </div>
 
-      {timerError && <Notice type="error" message={timerError} onClose={() => setTimerError("")} />}
+      {timerError && (
+        <Notice type="error" message={timerError} onClose={() => setTimerError("")} />
+      )}
       {notice && (
         <Notice
           type={timer.status === "running" ? "success" : "info"}
@@ -231,16 +242,60 @@ const TimerStatusPanel = ({ isAdmin = false }) => {
             disabled={!canStart}
           >
             {timerLoading
-              ? "Checking timer..."
+              ? "Checking session..."
               : timer.hasStartedToday
-              ? "Timer Already Started Today"
-              : "Start 60-Second Attendance Window"}
+                ? "Session already opened today"
+                : "Open Daily Check-In"}
           </button>
         </div>
       )}
     </section>
   );
 };
+
+const EmployeeList = ({ title, tone, employees }) => (
+  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-4">
+    <h3
+      className={`text-sm font-semibold mb-3 ${
+        tone === "present" ? "text-[#047857]" : "text-[#B91C1C]"
+      }`}
+    >
+      {title} ({employees.length})
+    </h3>
+    {employees.length === 0 ? (
+      <p className="text-xs text-[#475569]">No employees in this group.</p>
+    ) : (
+      <div className="divide-y divide-[#E2E8F0]">
+        {employees.map((entry, index) => (
+          <div
+            className="py-2.5 flex items-center justify-between gap-3"
+            key={entry.employee?._id || index}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold flex-shrink-0 ${
+                  tone === "present"
+                    ? "bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]"
+                    : "bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]"
+                }`}
+              >
+                {entry.employee?.name?.[0]?.toUpperCase() || "?"}
+              </span>
+              <span className="text-sm font-medium text-[#0F172A] truncate">
+                {entry.employee?.name || "Unknown"}
+              </span>
+            </div>
+            <span className="text-xs text-[#475569] tabular-nums flex-shrink-0">
+              {entry.checkInTime
+                ? `In ${format(new Date(entry.checkInTime), "HH:mm")}`
+                : "Not marked"}
+            </span>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+);
 
 const AdminDatePanel = () => {
   const [dateRecords, setDateRecords] = useState({});
@@ -264,7 +319,10 @@ const AdminDatePanel = () => {
         const response = await API.get(`/attendance/date/${date}`);
         setDateRecords((prev) => ({ ...prev, [date]: response.data }));
       } catch (err) {
-        setError(err.response?.data?.message || "Unable to load attendance for this date.");
+        setError(
+          err.response?.data?.message ||
+            "Unable to load attendance for this date."
+        );
       } finally {
         setLoadingDate("");
       }
@@ -281,60 +339,77 @@ const AdminDatePanel = () => {
       <TimerStatusPanel isAdmin />
 
       <section className="z-panel overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#E2E3DE] px-6 py-4">
+        <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-center justify-between">
           <div>
-            <h2 className="font-heading text-base font-semibold text-[#14191F]">
+            <h2 className="text-base font-semibold text-[#0F172A]">
               Daily Register
             </h2>
-            <p className="text-xs text-[#5D6775]">Presence breakdown for the past 7 days</p>
+            <p className="text-xs text-[#475569] mt-0.5">Last 7 days</p>
           </div>
-          <span className="z-badge">Last 7 days</span>
         </div>
 
-        {error && (
-          <div className="p-4">
+        <div className="p-6 space-y-3">
+          {error && (
             <Notice type="error" message={error} onClose={() => setError("")} />
-          </div>
-        )}
+          )}
 
-        <div className="divide-y divide-[#ECECE8]">
           {recentDates.map((date) => {
             const record = dateRecords[date];
             const open = expandedDate === date;
             const isToday = date === format(new Date(), "yyyy-MM-dd");
 
             return (
-              <div key={date}>
+              <div
+                key={date}
+                className="border border-[#E2E8F0] rounded-lg overflow-hidden bg-white"
+              >
                 <button
                   type="button"
                   onClick={() => loadDate(date)}
-                  className={`flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors ${
-                    open ? "bg-[#F7F7F5]" : "hover:bg-[#F7F7F5]"
+                  aria-expanded={open}
+                  className={`w-full px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left min-h-[48px] transition-colors ${
+                    open ? "bg-[#EFF6FF]" : "hover:bg-[#F8FAFC]"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-sm font-medium text-[#14191F]">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm text-[#0F172A]">
                       {format(new Date(`${date}T00:00:00`), "EEEE, MMM d")}
                     </span>
-                    {isToday && <span className="z-badge z-badge-brand">Today</span>}
+                    {isToday && (
+                      <span className="z-badge z-badge-info">Today</span>
+                    )}
                   </div>
 
                   {record && (
-                    <div className="flex items-center gap-3 font-mono text-xs">
-                      <span className="text-[#0F5E3C]">{record.present?.length || 0} present</span>
-                      <span className="text-[#991B1B]">{record.absent?.length || 0} absent</span>
+                    <div className="flex items-center gap-3 text-xs font-medium tabular-nums">
+                      <span className="text-[#047857]">
+                        {record.present?.length || 0} present
+                      </span>
+                      <span className="text-[#B91C1C]">
+                        {record.absent?.length || 0} absent
+                      </span>
                     </div>
                   )}
                 </button>
 
                 {open && (
-                  <div className="border-t border-[#ECECE8] bg-[#F7F7F5] px-6 py-4">
+                  <div className="p-4 border-t border-[#E2E8F0]">
                     {loadingDate === date && !record ? (
-                      <p className="text-center text-sm text-[#5D6775]">Loading records...</p>
+                      <p className="text-sm text-[#475569] text-center py-4">
+                        Loading records...
+                      </p>
                     ) : record ? (
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <EmployeeList title="Present" tone="present" employees={record.present || []} />
-                        <EmployeeList title="Absent" tone="absent" employees={record.absent || []} />
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <EmployeeList
+                          title="Present"
+                          tone="present"
+                          employees={record.present || []}
+                        />
+                        <EmployeeList
+                          title="Absent"
+                          tone="absent"
+                          employees={record.absent || []}
+                        />
                       </div>
                     ) : null}
                   </div>
@@ -348,38 +423,6 @@ const AdminDatePanel = () => {
   );
 };
 
-const EmployeeList = ({ title, tone, employees }) => (
-  <div className="rounded-md border border-[#E2E3DE] bg-white p-4">
-    <h3
-      className={`text-xs font-semibold uppercase tracking-wider ${
-        tone === "present" ? "text-[#0F5E3C]" : "text-[#991B1B]"
-      }`}
-    >
-      {title} ({employees.length})
-    </h3>
-
-    {employees.length === 0 ? (
-      <p className="mt-3 text-sm text-[#5D6775]">No employees in this list.</p>
-    ) : (
-      <ul className="mt-3 divide-y divide-[#ECECE8]">
-        {employees.map((entry, index) => (
-          <li
-            key={entry.employee?._id || index}
-            className="flex items-center justify-between py-2 text-sm"
-          >
-            <span className="font-medium text-[#14191F]">
-              {entry.employee?.name || "Unknown"}
-            </span>
-            <span className="font-mono text-xs text-[#5D6775]">
-              {entry.checkInTime ? `In ${format(new Date(entry.checkInTime), "HH:mm")}` : "Not marked"}
-            </span>
-          </li>
-        ))}
-      </ul>
-    )}
-  </div>
-);
-
 const EmployeeAttendancePanel = () => {
   const [todayStatus, setTodayStatus] = useState(null);
   const [history, setHistory] = useState([]);
@@ -387,19 +430,18 @@ const EmployeeAttendancePanel = () => {
   const [locating, setLocating] = useState(false);
   const [marking, setMarking] = useState(false);
   const [message, setMessage] = useState(null);
-  const { timer, timerLoading, timerError, fetchTimer, setTimerError } = useAttendanceTimer();
+  const { timer, timerLoading, timerError, fetchTimer, setTimerError } =
+    useAttendanceTimer();
 
   const isPresent = Boolean(todayStatus?.checkIn);
   const timerProgress = Math.min(
     100,
-    Math.max(0, ((timer.remainingSeconds || 0) / (timer.durationSeconds || ACTION_WINDOW_SECONDS)) * 100)
+    Math.max(
+      0,
+      ((timer.remainingSeconds || 0) / (timer.durationSeconds || ACTION_WINDOW_SECONDS)) *
+        100
+    )
   );
-  const timerMessage =
-    {
-      not_started: "Waiting for HR to open today's attendance window.",
-      running: "Submit your location check-in before the countdown ends.",
-      expired: "Today's attendance window has closed.",
-    }[timer.status] || "Checking timer status.";
 
   const fetchAttendance = useCallback(async () => {
     try {
@@ -411,7 +453,10 @@ const EmployeeAttendancePanel = () => {
       setTodayStatus(todayResponse.data);
       setHistory(historyResponse.data.attendance || []);
     } catch (err) {
-      setMessage({ type: "error", text: err.response?.data?.message || "Unable to load attendance." });
+      setMessage({
+        type: "error",
+        text: err.response?.data?.message || "Unable to load attendance.",
+      });
     } finally {
       setLoading(false);
     }
@@ -425,12 +470,15 @@ const EmployeeAttendancePanel = () => {
     if (timer.status !== "running" || isPresent) return;
 
     if (!navigator.geolocation) {
-      setMessage({ type: "error", text: "Location services are not available on this device." });
+      setMessage({
+        type: "error",
+        text: "Location access is not available on this device.",
+      });
       return;
     }
 
     setLocating(true);
-    setMessage({ type: "info", text: "Reading your current coordinates..." });
+    setMessage({ type: "info", text: "Confirming location for check-in..." });
 
     navigator.geolocation.getCurrentPosition(
       async (position) => {
@@ -440,121 +488,149 @@ const EmployeeAttendancePanel = () => {
 
         try {
           await API.post("/attendance/check-in", { latitude, longitude });
-          setMessage({ type: "success", text: "Attendance marked successfully." });
+          setMessage({ type: "success", text: "Attendance marked for today." });
           await Promise.all([fetchAttendance(), fetchTimer()]);
         } catch (err) {
-          setMessage({ type: "error", text: err.response?.data?.message || "Unable to mark attendance." });
+          setMessage({
+            type: "error",
+            text: err.response?.data?.message || "Unable to mark attendance.",
+          });
         } finally {
           setMarking(false);
         }
       },
       () => {
         setLocating(false);
-        setMessage({ type: "error", text: "Location permission is required to mark attendance." });
+        setMessage({
+          type: "error",
+          text: "Location permission is required to complete check-in.",
+        });
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
   };
 
   const actionDisabled =
-    loading || timerLoading || locating || marking || isPresent || timer.status !== "running";
+    loading ||
+    timerLoading ||
+    locating ||
+    marking ||
+    isPresent ||
+    timer.status !== "running";
 
   return (
     <div className="space-y-6">
-      <section className="z-panel flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center">
+      {/* Today's Check-in Card */}
+      <section className="z-panel p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-            Today&apos;s Status
-          </p>
-          <h2 className="font-heading mt-1 text-lg font-semibold text-[#14191F]">
-            {isPresent ? "Attendance recorded" : "Coordinate check-in"}
+          <p className="text-xs font-medium text-[#475569]">Today&apos;s Attendance</p>
+          <h2 className="text-lg font-semibold text-[#0F172A] mt-0.5">
+            {isPresent ? "Checked in for today" : "Ready to check in"}
           </h2>
-          <p className="mt-1 text-sm text-[#4A5562]">
+          <p className="text-sm text-[#475569] mt-1">
             {isPresent && todayStatus?.checkIn?.time
-              ? `Checked in at ${format(new Date(todayStatus.checkIn.time), "hh:mm a")}`
-              : "Check in using your device location while the HR window is open."}
+              ? `Recorded at ${format(new Date(todayStatus.checkIn.time), "hh:mm a")}`
+              : "Mark your daily attendance when today's check-in session is open."}
           </p>
         </div>
 
-        <span className={`z-badge ${isPresent ? "z-badge-success" : "z-badge-warning"}`}>
-          {isPresent ? "Present" : "Pending"}
+        <span
+          className={
+            isPresent
+              ? "z-badge z-badge-success self-start"
+              : "z-badge z-badge-warn self-start"
+          }
+        >
+          {isPresent ? "Present" : "Not marked"}
         </span>
       </section>
 
-      <section className="z-panel space-y-4 p-6">
-        <div className="flex items-center justify-between gap-4">
+      {/* Active Session + Check-in Button */}
+      <section className="z-panel p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-              Action Window
-            </p>
-            <h2 className="font-heading mt-1 text-xl font-semibold tabular-nums text-[#14191F]">
+            <p className="text-xs font-medium text-[#475569]">Check-In Window</p>
+            <h3 className="text-base font-semibold text-[#0F172A] mt-0.5 tabular-nums">
               {timer.status === "running"
-                ? `${timer.remainingSeconds}s remaining`
-                : timer.status.replace("_", " ")}
-            </h2>
-            <p className="mt-1 text-sm text-[#4A5562]">{timerMessage}</p>
+                ? `Open (${timer.remainingSeconds}s remaining)`
+                : timer.status === "expired"
+                  ? "Closed for today"
+                  : "Waiting for HR to open check-in"}
+            </h3>
           </div>
-          <span className="font-mono text-lg font-semibold tabular-nums text-[#0F4C45]">
-            {timer.status === "running" ? `${timer.remainingSeconds}s` : "0s"}
-          </span>
-        </div>
 
-        <div className="h-2 w-full overflow-hidden rounded-full bg-[#ECECE8]">
-          <div
-            style={{ width: `${timer.status === "running" ? timerProgress : 0}%` }}
-            className={`h-full transition-all duration-300 ${
-              timer.remainingSeconds <= 10 ? "bg-[#B91C1C]" : "bg-[#0F4C45]"
-            }`}
-          />
-        </div>
-
-        {timerError && <Notice type="error" message={timerError} onClose={() => setTimerError("")} />}
-        {message && <Notice type={message.type} message={message.text} onClose={() => setMessage(null)} />}
-
-        <div>
           <button
             type="button"
-            className="z-btn z-btn-primary w-full sm:w-auto"
+            className="z-btn z-btn-primary min-h-[44px]"
             onClick={markPresent}
             disabled={actionDisabled}
           >
             {loading
               ? "Loading..."
               : timerLoading
-              ? "Checking timer..."
-              : locating
-              ? "Checking coordinates..."
-              : marking
-              ? "Recording attendance..."
-              : isPresent
-              ? "Attendance Marked"
-              : timer.status === "not_started"
-              ? "Waiting for HR Window"
-              : timer.status === "expired"
-              ? "Window Closed"
-              : "Mark Attendance"}
+                ? "Checking status..."
+                : locating
+                  ? "Checking location..."
+                  : marking
+                    ? "Recording..."
+                    : isPresent
+                      ? "Attendance marked"
+                      : timer.status === "not_started"
+                        ? "Waiting for HR"
+                        : timer.status === "expired"
+                          ? "Check-in closed"
+                          : "Mark Attendance"}
           </button>
         </div>
+
+        <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+          <div
+            style={{ width: `${timer.status === "running" ? timerProgress : 0}%` }}
+            className={`h-full transition-all duration-300 ${
+              timer.remainingSeconds <= 10 ? "bg-[#B91C1C]" : "bg-[#1D4ED8]"
+            }`}
+          />
+        </div>
+
+        {timerError && (
+          <Notice
+            type="error"
+            message={timerError}
+            onClose={() => setTimerError("")}
+          />
+        )}
+        {message && (
+          <Notice
+            type={message.type}
+            message={message.text}
+            onClose={() => setMessage(null)}
+          />
+        )}
       </section>
 
+      {/* Recent Attendance */}
       <section className="z-panel overflow-hidden">
-        <div className="border-b border-[#E2E3DE] px-6 py-4">
-          <h2 className="font-heading text-base font-semibold text-[#14191F]">
-            Recent Attendance
+        <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0]">
+          <h2 className="text-base font-semibold text-[#0F172A]">
+            Recent Attendance History
           </h2>
         </div>
 
-        {loading ? (
-          <div className="p-8 text-center text-sm text-[#5D6775]">Loading attendance...</div>
-        ) : history.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#5D6775]">No attendance records found.</div>
-        ) : (
-          <div className="z-table-wrap">
+        <div className="overflow-x-auto">
+          {loading ? (
+            <p className="text-sm text-[#475569] text-center py-8">
+              Loading attendance...
+            </p>
+          ) : history.length === 0 ? (
+            <p className="text-sm text-[#475569] text-center py-8">
+              No attendance records found.
+            </p>
+          ) : (
             <table className="z-table">
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th>Check-In</th>
+                  <th>Check In</th>
                   <th>Status</th>
                   <th>Coordinates</th>
                 </tr>
@@ -562,11 +638,13 @@ const EmployeeAttendancePanel = () => {
               <tbody>
                 {history.map((record) => (
                   <tr key={record._id}>
-                    <td className="font-medium text-[#14191F]">
+                    <td className="font-medium text-[#0F172A] tabular-nums">
                       {record.date ? format(new Date(record.date), "MMM d, yyyy") : "—"}
                     </td>
-                    <td className="font-mono text-xs text-[#4A5562]">
-                      {record.checkIn?.time ? format(new Date(record.checkIn.time), "HH:mm") : "—"}
+                    <td className="tabular-nums">
+                      {record.checkIn?.time
+                        ? format(new Date(record.checkIn.time), "HH:mm")
+                        : "—"}
                     </td>
                     <td>
                       <span
@@ -574,14 +652,16 @@ const EmployeeAttendancePanel = () => {
                           record.status === "present"
                             ? "z-badge-success"
                             : record.status === "absent"
-                            ? "z-badge-danger"
-                            : "z-badge-warning"
+                              ? "z-badge-error"
+                              : record.status === "late"
+                                ? "z-badge-warn"
+                                : "z-badge-info"
                         }`}
                       >
                         {statusLabel(record.status)}
                       </span>
                     </td>
-                    <td className="font-mono text-xs text-[#5D6775]">
+                    <td className="text-xs text-[#475569] tabular-nums">
                       {record.checkIn?.location?.latitude
                         ? `${record.checkIn.location.latitude.toFixed(4)}, ${record.checkIn.location.longitude.toFixed(4)}`
                         : "—"}
@@ -590,8 +670,8 @@ const EmployeeAttendancePanel = () => {
                 ))}
               </tbody>
             </table>
-          </div>
-        )}
+          )}
+        </div>
       </section>
     </div>
   );
@@ -601,19 +681,20 @@ export default function LocationAttendancePage() {
   const isAdmin = useMemo(() => getIsAdmin(), []);
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Attendance"
-        title={isAdmin ? "Attendance Window & Register" : "Mark Attendance"}
-        description={
-          isAdmin
-            ? "Open the synchronized daily check-in window and inspect team attendance logs."
-            : "Verify daily presence using your coordinates during the active window."
-        }
-        actions={
-          <span className="z-badge font-mono">{format(new Date(), "EEE, MMM d")}</span>
-        }
-      />
+    <div className="max-w-5xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+        <div>
+          <h1 className="text-2xl font-semibold text-[#0F172A]">Daily Check-In</h1>
+          <p className="text-sm text-[#475569] mt-1">
+            {isAdmin
+              ? "Open daily check-in and review team attendance by date."
+              : "Mark your daily attendance and view recent check-ins."}
+          </p>
+        </div>
+        <span className="z-badge z-badge-info self-start sm:self-auto">
+          {format(new Date(), "EEE, MMM d")}
+        </span>
+      </div>
 
       {isAdmin ? <AdminDatePanel /> : <EmployeeAttendancePanel />}
     </div>

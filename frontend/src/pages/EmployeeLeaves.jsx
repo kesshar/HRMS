@@ -1,11 +1,18 @@
 import { useState, useEffect } from "react";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
+
+const LEAVE_LABELS = {
+  CL: "Casual Leave",
+  SL: "Sick Leave",
+  PL: "Earned Leave",
+  LWP: "Unpaid Leave",
+};
 
 export default function EmployeeLeaves() {
   const [data, setData] = useState({ balance: null, history: [], summary: null });
   const [loading, setLoading] = useState(true);
   const [showApply, setShowApply] = useState(false);
+
   const [form, setForm] = useState({
     leaveType: "CL",
     fromDate: "",
@@ -37,137 +44,132 @@ export default function EmployeeLeaves() {
       setForm({ leaveType: "CL", fromDate: "", toDate: "", reason: "" });
       fetchSummary();
     } catch {
-      alert("Error applying for leave.");
+      alert("Unable to submit leave request. Please try again.");
     }
   };
 
   const today = new Date().toISOString().split("T")[0];
 
-  const statusBadge = (status) => {
-    if (status === "Approved") return "z-badge z-badge-success";
-    if (status === "Rejected") return "z-badge z-badge-danger";
-    return "z-badge z-badge-warning";
-  };
-
   return (
-    <div>
-      <PageHeader
-        eyebrow="Attendance & Pay"
-        title="My Leaves"
-        description="Review remaining leave balances and submit new leave requests."
-        actions={
-          <button
-            type="button"
-            onClick={() => setShowApply(true)}
-            className="z-btn z-btn-primary z-btn-sm"
-          >
-            + Request Leave
-          </button>
-        }
-      />
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+        <div>
+          <h1 className="text-2xl font-semibold text-[#0F172A]">My Leaves</h1>
+          <p className="text-sm text-[#475569] mt-1">
+            View your remaining leave balances and request time off.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowApply(true)}
+          className="z-btn z-btn-primary self-start sm:self-auto"
+        >
+          + Request Leave
+        </button>
+      </div>
 
       {loading || !data.balance ? (
-        <div className="flex min-h-[40vh] items-center justify-center">
-          <p className="text-sm text-[#4A5562]">Loading your leave records...</p>
+        <div className="min-h-[40vh] flex items-center justify-center">
+          <p className="text-sm text-[#475569]">Loading your leave balances...</p>
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Balances Strip */}
-          <div className="z-panel grid grid-cols-2 divide-y divide-[#E2E3DE] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-                Casual Leave (CL)
+          {/* Balances */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="z-panel p-5">
+              <p className="text-xs font-medium text-[#475569]">Casual Leave</p>
+              <p className="text-2xl font-semibold text-[#0F172A] mt-2 tabular-nums">
+                {Math.max(0, data.balance.CL_total - data.balance.CL_used)}{" "}
+                <span className="text-xs font-normal text-[#475569]">days left</span>
               </p>
-              <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#14191F]">
-                {Math.max(0, data.balance.CL_total - data.balance.CL_used)}
-                <span className="ml-1 text-xs font-normal text-[#5D6775]">left</span>
-              </p>
-              <p className="mt-1 text-xs text-[#5D6775]">
-                Used {data.balance.CL_used} / {data.balance.CL_total}
+              <p className="text-xs text-[#475569] mt-2 tabular-nums">
+                Used {data.balance.CL_used} of {data.balance.CL_total}
               </p>
             </div>
 
-            <div className="p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-                Sick Leave (SL)
+            <div className="z-panel p-5">
+              <p className="text-xs font-medium text-[#475569]">Sick Leave</p>
+              <p className="text-2xl font-semibold text-[#0F172A] mt-2 tabular-nums">
+                {Math.max(0, data.balance.SL_total - data.balance.SL_used)}{" "}
+                <span className="text-xs font-normal text-[#475569]">days left</span>
               </p>
-              <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#14191F]">
-                {Math.max(0, data.balance.SL_total - data.balance.SL_used)}
-                <span className="ml-1 text-xs font-normal text-[#5D6775]">left</span>
-              </p>
-              <p className="mt-1 text-xs text-[#5D6775]">
-                Used {data.balance.SL_used} / {data.balance.SL_total}
+              <p className="text-xs text-[#475569] mt-2 tabular-nums">
+                Used {data.balance.SL_used} of {data.balance.SL_total}
               </p>
             </div>
 
-            <div className="p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#5D6775]">
-                Privilege Leave (PL)
+            <div className="z-panel p-5">
+              <p className="text-xs font-medium text-[#475569]">Earned Leave</p>
+              <p className="text-2xl font-semibold text-[#0F172A] mt-2 tabular-nums">
+                {Math.max(0, data.balance.PL_total - data.balance.PL_used)}{" "}
+                <span className="text-xs font-normal text-[#475569]">days left</span>
               </p>
-              <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#14191F]">
-                {Math.max(0, data.balance.PL_total - data.balance.PL_used)}
-                <span className="ml-1 text-xs font-normal text-[#5D6775]">left</span>
-              </p>
-              <p className="mt-1 text-xs text-[#5D6775]">
-                Used {data.balance.PL_used} / {data.balance.PL_total}
+              <p className="text-xs text-[#475569] mt-2 tabular-nums">
+                Used {data.balance.PL_used} of {data.balance.PL_total}
               </p>
             </div>
 
-            <div className="bg-[#EAF3F1] p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-[#0F4C45]">
-                Summary
+            <div className="p-5 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg">
+              <p className="text-xs font-medium text-[#1D4ED8]">Summary</p>
+              <p className="text-2xl font-semibold text-[#0F172A] mt-2 tabular-nums">
+                {data.summary?.totalTaken || 0}{" "}
+                <span className="text-xs font-normal text-[#475569]">days taken</span>
               </p>
-              <p className="font-heading mt-2 text-2xl font-semibold tabular-nums text-[#14191F]">
-                {data.summary?.totalTaken ?? 0}
-                <span className="ml-1 text-xs font-normal text-[#4A5562]">taken</span>
-              </p>
-              <p className="mt-1 text-xs text-[#0F4C45]">
-                {data.summary?.pendingCount ?? 0} pending approval
+              <p className="text-xs text-[#1D4ED8] mt-2 tabular-nums">
+                {data.summary?.pendingCount || 0} pending requests
               </p>
             </div>
           </div>
 
           {/* History Table */}
-          <div className="z-panel overflow-hidden">
-            <div className="border-b border-[#E2E3DE] px-6 py-4">
-              <h2 className="font-heading text-base font-semibold text-[#14191F]">
-                Leave Application History
+          <section className="z-panel overflow-hidden">
+            <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0]">
+              <h2 className="text-base font-semibold text-[#0F172A]">
+                Leave Request History
               </h2>
             </div>
 
             {data.history.length === 0 ? (
-              <div className="p-10 text-center text-sm text-[#5D6775]">
-                No leave applications submitted yet.
-              </div>
+              <p className="text-sm text-[#475569] text-center py-10">
+                No leave requests submitted yet.
+              </p>
             ) : (
-              <div className="z-table-wrap">
+              <div className="overflow-x-auto">
                 <table className="z-table">
                   <thead>
                     <tr>
-                      <th>Type</th>
-                      <th>Date Range</th>
+                      <th>Leave Type</th>
+                      <th>Dates</th>
                       <th>Days</th>
                       <th>Status</th>
-                      <th>HR Remarks</th>
+                      <th>Remarks</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.history.map((req) => (
                       <tr key={req._id}>
-                        <td>
-                          <span className="z-badge">{req.leaveType}</span>
+                        <td className="font-medium text-[#0F172A]">
+                          {LEAVE_LABELS[req.leaveType] || req.leaveType}
                         </td>
-                        <td className="font-mono text-xs text-[#4A5562]">
-                          {new Date(req.fromDate).toLocaleDateString()} to{" "}
+                        <td className="tabular-nums">
+                          {new Date(req.fromDate).toLocaleDateString()} –{" "}
                           {new Date(req.toDate).toLocaleDateString()}
                         </td>
-                        <td className="font-mono tabular-nums text-[#14191F]">
-                          {req.totalDays}
-                        </td>
+                        <td className="tabular-nums">{req.totalDays}</td>
                         <td>
-                          <span className={statusBadge(req.status)}>{req.status}</span>
+                          <span
+                            className={`z-badge ${
+                              req.status === "Approved"
+                                ? "z-badge-success"
+                                : req.status === "Rejected"
+                                  ? "z-badge-error"
+                                  : "z-badge-warn"
+                            }`}
+                          >
+                            {req.status}
+                          </span>
                         </td>
-                        <td className="text-xs text-[#4A5562]">
+                        <td className="text-xs text-[#475569]">
                           {req.hrRemarks || "—"}
                         </td>
                       </tr>
@@ -176,45 +178,54 @@ export default function EmployeeLeaves() {
                 </table>
               </div>
             )}
-          </div>
+          </section>
         </div>
       )}
 
+      {/* Apply Leave Modal */}
       {showApply && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowApply(false);
-          }}
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="apply-leave-title"
         >
-          <div className="z-panel w-full max-w-md overflow-hidden">
-            <div className="border-b border-[#E2E3DE] bg-[#F1F1EE] px-6 py-4">
-              <h2 className="font-heading text-lg font-semibold text-[#14191F]">
-                Request Leave
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0]">
+              <h2 id="apply-leave-title" className="text-base font-semibold text-[#0F172A]">
+                Request Time Off
               </h2>
-              <p className="mt-0.5 text-xs text-[#5D6775]">
-                Requests exceeding your available balance require Leave Without Pay (LWP).
+              <p className="text-xs text-[#475569] mt-0.5">
+                Requests within your balance will be reviewed by HR.
               </p>
             </div>
-            <form onSubmit={handleApply} className="space-y-4 p-6">
+
+            <form onSubmit={handleApply} className="p-6 space-y-4">
               <div>
-                <label className="z-label">Leave Type</label>
+                <label htmlFor="leave-type" className="z-label">
+                  Leave type
+                </label>
                 <select
+                  id="leave-type"
                   required
-                  className="z-select"
+                  className="z-input"
                   value={form.leaveType}
                   onChange={(e) => setForm({ ...form, leaveType: e.target.value })}
                 >
-                  <option value="CL">Casual Leave (CL)</option>
-                  <option value="SL">Sick Leave (SL)</option>
-                  <option value="PL">Privilege Leave (PL)</option>
-                  <option value="LWP">Leave Without Pay (LWP)</option>
+                  <option value="CL">Casual Leave</option>
+                  <option value="SL">Sick Leave</option>
+                  <option value="PL">Earned Leave</option>
+                  <option value="LWP">Unpaid Leave</option>
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="z-label">From Date</label>
+                  <label htmlFor="leave-from" className="z-label">
+                    From date
+                  </label>
                   <input
+                    id="leave-from"
                     type="date"
                     min={today}
                     required
@@ -224,8 +235,11 @@ export default function EmployeeLeaves() {
                   />
                 </div>
                 <div>
-                  <label className="z-label">To Date</label>
+                  <label htmlFor="leave-to" className="z-label">
+                    To date
+                  </label>
                   <input
+                    id="leave-to"
                     type="date"
                     min={form.fromDate || today}
                     required
@@ -235,27 +249,31 @@ export default function EmployeeLeaves() {
                   />
                 </div>
               </div>
+
               <div>
-                <label className="z-label">Reason</label>
+                <label htmlFor="leave-reason" className="z-label">
+                  Reason
+                </label>
                 <textarea
+                  id="leave-reason"
                   required
                   rows={3}
-                  className="z-textarea"
-                  placeholder="Provide context for your request..."
+                  className="z-input min-h-[84px]"
+                  placeholder="Share brief context for your request..."
                   value={form.reason}
                   onChange={(e) => setForm({ ...form, reason: e.target.value })}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-[#ECECE8] pt-4">
+              <div className="pt-4 flex justify-end gap-3 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => setShowApply(false)}
-                  className="z-btn z-btn-secondary z-btn-sm"
+                  className="z-btn z-btn-secondary"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="z-btn z-btn-primary z-btn-sm">
+                <button type="submit" className="z-btn z-btn-primary">
                   Submit Request
                 </button>
               </div>

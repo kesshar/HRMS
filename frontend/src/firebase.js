@@ -18,4 +18,6 @@ const firebaseConfig = {
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
-getAnalytics(app);
+const analytics = typeof window !== "undefined" ? getAnalytics(app) : null;
+
+export { app, analytics };

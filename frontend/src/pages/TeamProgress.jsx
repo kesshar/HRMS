@@ -1,14 +1,15 @@
 import { useState, useEffect } from "react";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
 
 export default function TeamProgress() {
   const [groups, setGroups] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
+
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showAssignTask, setShowAssignTask] = useState(false);
   const [showReviewTask, setShowReviewTask] = useState(false);
+
   const [selectedGroupId, setSelectedGroupId] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [activeGroupTasks, setActiveGroupTasks] = useState([]);
@@ -43,11 +44,11 @@ export default function TeamProgress() {
         API.get("/groups"),
         API.get("/employees"),
       ]);
-      setGroups(groupsRes.data || []);
+      setGroups(Array.isArray(groupsRes.data) ? groupsRes.data : []);
       setEmployees(
         Array.isArray(employeesRes.data)
           ? employeesRes.data
-          : employeesRes.data.employees || []
+          : employeesRes.data?.employees || []
       );
     } catch (error) {
       console.error("Failed to load team data:", error);
@@ -59,7 +60,7 @@ export default function TeamProgress() {
   const fetchGroupTasks = async (groupId) => {
     try {
       const res = await API.get(`/groups/${groupId}/tasks`);
-      setActiveGroupTasks(res.data || []);
+      setActiveGroupTasks(Array.isArray(res.data) ? res.data : []);
     } catch (error) {
       console.error("Failed to load tasks:", error);
     }
@@ -73,7 +74,7 @@ export default function TeamProgress() {
       setGroupForm({ name: "", description: "", deadline: "", members: [], leaderId: "" });
       fetchData();
     } catch {
-      alert("Error creating group");
+      alert("Error creating project");
     }
   };
 
@@ -101,45 +102,57 @@ export default function TeamProgress() {
     }
   };
 
-  const badgeClass = (status) => {
+  const toggleMember = (empId) => {
+    setGroupForm((prev) => {
+      const exists = prev.members.includes(empId);
+      const nextMembers = exists
+        ? prev.members.filter((id) => id !== empId)
+        : [...prev.members, empId];
+      const nextLeader = nextMembers.includes(prev.leaderId) ? prev.leaderId : "";
+      return { ...prev, members: nextMembers, leaderId: nextLeader };
+    });
+  };
+
+  const getStatusClass = (status) => {
     if (status === "Completed") return "z-badge z-badge-success";
-    if (status === "Submitted") return "z-badge z-badge-warning";
+    if (status === "Submitted") return "z-badge z-badge-warn";
     if (status === "In Progress") return "z-badge z-badge-info";
-    return "z-badge";
+    return "z-badge z-badge-neutral";
   };
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Operations"
-        title="Team Progress"
-        description="Coordinate group projects, assign milestones, and review submitted proof."
-        actions={
-          <button
-            type="button"
-            onClick={() => setShowCreateGroup(true)}
-            className="z-btn z-btn-primary z-btn-sm"
-          >
-            + Create Group Project
-          </button>
-        }
-      />
+    <div className="max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+        <div>
+          <h1 className="text-2xl font-semibold text-[#0F172A]">Team Projects</h1>
+          <p className="text-sm text-[#475569] mt-1">
+            Coordinate shared group projects and review completed deliverables.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreateGroup(true)}
+          className="z-btn z-btn-primary self-start sm:self-auto"
+        >
+          + Create Project
+        </button>
+      </div>
 
       {loading ? (
-        <div className="flex min-h-[40vh] items-center justify-center">
-          <p className="text-sm text-[#4A5562]">Loading group projects...</p>
+        <div className="min-h-[40vh] flex items-center justify-center">
+          <p className="text-sm text-[#475569]">Loading team projects...</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           {/* Groups List */}
-          <div className="space-y-3 lg:col-span-4">
+          <div className="lg:col-span-1 space-y-3">
             {groups.length === 0 ? (
-              <div className="z-panel p-6 text-center text-sm text-[#5D6775]">
-                No group projects created yet.
+              <div className="z-panel p-6 text-center text-sm text-[#475569]">
+                No team projects created yet.
               </div>
             ) : (
               groups.map((group) => {
-                const active = selectedGroupId === group._id;
+                const selected = selectedGroupId === group._id;
                 return (
                   <button
                     key={group._id}
@@ -148,23 +161,23 @@ export default function TeamProgress() {
                       setSelectedGroupId(group._id);
                       fetchGroupTasks(group._id);
                     }}
-                    className={`w-full rounded-lg border p-4 text-left transition-colors ${
-                      active
-                        ? "border-[#0F4C45] bg-[#EAF3F1]"
-                        : "border-[#E2E3DE] bg-white hover:border-[#C9CBC4]"
+                    className={`w-full text-left p-4 rounded-lg border transition-colors ${
+                      selected
+                        ? "border-[#1D4ED8] bg-[#EFF6FF]"
+                        : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"
                     }`}
                   >
-                    <p className="font-heading text-sm font-semibold text-[#14191F]">
+                    <h2 className="font-semibold text-[#0F172A] text-sm">
                       {group.name}
-                    </p>
+                    </h2>
                     {group.description && (
-                      <p className="mt-1 line-clamp-2 text-xs text-[#4A5562]">
+                      <p className="text-xs text-[#475569] line-clamp-2 mt-1">
                         {group.description}
                       </p>
                     )}
-                    <div className="mt-3 flex items-center justify-between border-t border-[#ECECE8] pt-2 text-xs text-[#5D6775]">
-                      <span>Leader: {group.leaderId?.name || "N/A"}</span>
-                      <span>{group.members.length} members</span>
+                    <div className="mt-3 pt-2.5 border-t border-[#E2E8F0] flex justify-between items-center text-xs text-[#475569]">
+                      <span>Lead: {group.leaderId?.name || "Unassigned"}</span>
+                      <span className="tabular-nums">{group.members.length} members</span>
                     </div>
                   </button>
                 );
@@ -172,124 +185,127 @@ export default function TeamProgress() {
             )}
           </div>
 
-          {/* Group Tasks & Review */}
-          <div className="lg:col-span-8">
+          {/* Group Tasks */}
+          <div className="lg:col-span-2">
             {selectedGroupId ? (
-              <div className="z-panel p-6">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#ECECE8] pb-4">
-                  <h2 className="font-heading text-base font-semibold text-[#14191F]">
-                    Group Tasks
+              <section className="z-panel overflow-hidden">
+                <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-center justify-between gap-3">
+                  <h2 className="text-base font-semibold text-[#0F172A]">
+                    Project Tasks
                   </h2>
                   <button
                     type="button"
                     onClick={() => setShowAssignTask(true)}
-                    className="z-btn z-btn-secondary z-btn-sm"
+                    className="z-btn z-btn-emerald min-h-[36px] text-xs"
                   >
-                    + Assign Group Task
+                    + Assign Task
                   </button>
                 </div>
 
-                {activeGroupTasks.length === 0 ? (
-                  <p className="py-10 text-center text-sm text-[#5D6775]">
-                    No tasks assigned to this group yet.
-                  </p>
-                ) : (
-                  <div className="space-y-4">
-                    {activeGroupTasks.map((task) => (
-                      <div
-                        key={task._id}
-                        className="rounded-md border border-[#E2E3DE] bg-[#F7F7F5] p-4"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <h3 className="text-sm font-semibold text-[#14191F]">
-                              {task.title}
-                            </h3>
-                            {task.description && (
-                              <p className="mt-1 text-sm text-[#4A5562]">
-                                {task.description}
-                              </p>
-                            )}
+                <div className="p-6">
+                  {activeGroupTasks.length === 0 ? (
+                    <p className="text-sm text-[#475569] text-center py-8">
+                      No tasks assigned to this project yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      {activeGroupTasks.map((task) => (
+                        <div
+                          key={task._id}
+                          className="border border-[#E2E8F0] rounded-lg p-4 bg-[#F8FAFC]"
+                        >
+                          <div className="flex justify-between items-start gap-3">
+                            <div>
+                              <h3 className="font-semibold text-sm text-[#0F172A]">
+                                {task.title}
+                              </h3>
+                              {task.description && (
+                                <p className="text-xs text-[#475569] mt-1">
+                                  {task.description}
+                                </p>
+                              )}
+                            </div>
+                            <span className={getStatusClass(task.status)}>
+                              {task.status}
+                            </span>
                           </div>
-                          <span className={badgeClass(task.status)}>{task.status}</span>
-                        </div>
 
-                        {task.status === "Submitted" && (
-                          <div className="mt-4 border-t border-[#E2E3DE] pt-3">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                              Submitted Proof
-                            </p>
-                            <div className="mt-2">
+                          {task.status === "Submitted" && (
+                            <div className="mt-4 pt-3 border-t border-[#E2E8F0] space-y-2.5">
+                              <p className="text-xs font-semibold text-[#0F172A]">
+                                Deliverable Submitted
+                              </p>
                               {task.proofType === "url" ? (
                                 <a
                                   href={task.proofContent}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="text-sm font-medium text-[#0F4C45] underline"
+                                  className="text-[#1D4ED8] hover:text-[#1E40AF] text-sm underline block"
                                 >
-                                  Open Submitted Link
+                                  Open submitted link
                                 </a>
                               ) : task.proofType === "image" ? (
                                 <img
                                   src={task.proofContent}
-                                  alt="Submitted proof"
-                                  className="max-h-40 rounded border border-[#E2E3DE] object-contain"
+                                  alt="Submitted work"
+                                  className="h-32 object-contain rounded border border-[#E2E8F0] bg-white"
                                 />
-                              ) : (
-                                <p className="rounded border border-[#E2E3DE] bg-white p-2.5 text-sm text-[#14191F]">
+                              ) : task.proofContent ? (
+                                <p className="text-sm text-[#1E293B] bg-white p-2.5 border border-[#E2E8F0] rounded">
                                   {task.proofContent}
                                 </p>
-                              )}
+                              ) : null}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTask(task);
+                                  setShowReviewTask(true);
+                                }}
+                                className="z-btn z-btn-primary text-xs min-h-[36px]"
+                              >
+                                Review Submission
+                              </button>
                             </div>
+                          )}
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedTask(task);
-                                setShowReviewTask(true);
-                              }}
-                              className="z-btn z-btn-primary z-btn-sm mt-3"
-                            >
-                              Review Submission
-                            </button>
-                          </div>
-                        )}
-
-                        {task.hrFeedback && (
-                          <div className="mt-3 rounded border border-[#F8C4C4] bg-[#FEF2F2] p-2.5 text-xs text-[#991B1B]">
-                            <strong>HR Feedback:</strong> {task.hrFeedback}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                          {task.hrFeedback && (
+                            <div className="mt-3 text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] p-2.5 rounded">
+                              <strong>Feedback:</strong> {task.hrFeedback}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
             ) : (
-              <div className="z-panel p-12 text-center text-sm text-[#5D6775]">
-                Select a group project on the left to view tasks and review submissions.
+              <div className="z-panel p-12 text-center text-sm text-[#475569]">
+                Select a team project to view tasks and review deliverables.
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Create Group Modal */}
+      {/* Create Project Modal */}
       {showCreateGroup && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreateGroup(false);
-          }}
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-project-title"
         >
-          <div className="z-panel max-h-[90vh] w-full max-w-md overflow-y-auto p-6">
-            <h2 className="font-heading text-lg font-semibold text-[#14191F]">
-              Create Group Project
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+            <h2 id="create-project-title" className="text-lg font-semibold text-[#0F172A] mb-4">
+              Create Team Project
             </h2>
-            <form onSubmit={handleCreateGroup} className="mt-4 space-y-4">
+            <form onSubmit={handleCreateGroup} className="space-y-4">
               <div>
-                <label className="z-label">Project Name</label>
+                <label htmlFor="grp-name" className="z-label">Project name</label>
                 <input
+                  id="grp-name"
                   required
                   type="text"
                   className="z-input"
@@ -298,17 +314,19 @@ export default function TeamProgress() {
                 />
               </div>
               <div>
-                <label className="z-label">Description</label>
+                <label htmlFor="grp-desc" className="z-label">Description</label>
                 <textarea
-                  className="z-textarea"
+                  id="grp-desc"
+                  className="z-input min-h-[76px]"
                   rows={2}
                   value={groupForm.description}
                   onChange={(e) => setGroupForm({ ...groupForm, description: e.target.value })}
                 />
               </div>
               <div>
-                <label className="z-label">Deadline</label>
+                <label htmlFor="grp-deadline" className="z-label">Target date</label>
                 <input
+                  id="grp-deadline"
                   required
                   type="date"
                   className="z-input"
@@ -317,32 +335,35 @@ export default function TeamProgress() {
                 />
               </div>
               <div>
-                <label className="z-label">Select Members (Ctrl/Cmd + click for multiple)</label>
-                <select
-                  multiple
-                  className="z-select h-28"
-                  onChange={(e) => {
-                    const options = Array.from(e.target.selectedOptions, (o) => o.value);
-                    setGroupForm({ ...groupForm, members: options });
-                  }}
-                >
+                <span className="z-label">Select members</span>
+                <div className="border border-[#CBD5E1] rounded-lg max-h-36 overflow-y-auto divide-y divide-[#E2E8F0]">
                   {employees.map((emp) => (
-                    <option key={emp._id} value={emp._id}>
-                      {emp.name}
-                    </option>
+                    <label
+                      key={emp._id}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm text-[#1E293B] hover:bg-[#F8FAFC] cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={groupForm.members.includes(emp._id)}
+                        onChange={() => toggleMember(emp._id)}
+                        className="w-4 h-4 accent-[#1D4ED8]"
+                      />
+                      <span>{emp.name}</span>
+                    </label>
                   ))}
-                </select>
+                </div>
               </div>
               {groupForm.members.length > 0 && (
                 <div>
-                  <label className="z-label">Assign Leader</label>
+                  <label htmlFor="grp-leader" className="z-label">Project lead</label>
                   <select
+                    id="grp-leader"
                     required
-                    className="z-select"
+                    className="z-input"
                     value={groupForm.leaderId}
                     onChange={(e) => setGroupForm({ ...groupForm, leaderId: e.target.value })}
                   >
-                    <option value="">Select a leader</option>
+                    <option value="">Select a lead</option>
                     {employees
                       .filter((emp) => groupForm.members.includes(emp._id))
                       .map((emp) => (
@@ -353,16 +374,16 @@ export default function TeamProgress() {
                   </select>
                 </div>
               )}
-              <div className="flex justify-end gap-2 border-t border-[#ECECE8] pt-4">
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => setShowCreateGroup(false)}
-                  className="z-btn z-btn-secondary z-btn-sm"
+                  className="z-btn z-btn-secondary"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="z-btn z-btn-primary z-btn-sm">
-                  Create Group
+                <button type="submit" className="z-btn z-btn-primary">
+                  Create Project
                 </button>
               </div>
             </form>
@@ -373,19 +394,20 @@ export default function TeamProgress() {
       {/* Assign Task Modal */}
       {showAssignTask && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowAssignTask(false);
-          }}
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="assign-group-task-title"
         >
-          <div className="z-panel w-full max-w-md p-6">
-            <h2 className="font-heading text-lg font-semibold text-[#14191F]">
-              Assign Task to Group
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-md p-6">
+            <h2 id="assign-group-task-title" className="text-lg font-semibold text-[#0F172A] mb-4">
+              Assign Project Task
             </h2>
-            <form onSubmit={handleAssignTask} className="mt-4 space-y-4">
+            <form onSubmit={handleAssignTask} className="space-y-4">
               <div>
-                <label className="z-label">Task Title</label>
+                <label htmlFor="gt-title" className="z-label">Task title</label>
                 <input
+                  id="gt-title"
                   required
                   type="text"
                   className="z-input"
@@ -394,32 +416,34 @@ export default function TeamProgress() {
                 />
               </div>
               <div>
-                <label className="z-label">Task Description</label>
+                <label htmlFor="gt-desc" className="z-label">Description</label>
                 <textarea
-                  className="z-textarea"
+                  id="gt-desc"
+                  className="z-input min-h-[84px]"
                   rows={3}
                   value={taskForm.description}
                   onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
                 />
               </div>
               <div>
-                <label className="z-label">Deadline (Optional)</label>
+                <label htmlFor="gt-deadline" className="z-label">Deadline (optional)</label>
                 <input
+                  id="gt-deadline"
                   type="date"
                   className="z-input"
                   value={taskForm.deadline}
                   onChange={(e) => setTaskForm({ ...taskForm, deadline: e.target.value })}
                 />
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#ECECE8] pt-4">
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => setShowAssignTask(false)}
-                  className="z-btn z-btn-secondary z-btn-sm"
+                  className="z-btn z-btn-secondary"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="z-btn z-btn-primary z-btn-sm">
+                <button type="submit" className="z-btn z-btn-emerald">
                   Assign Task
                 </button>
               </div>
@@ -428,40 +452,42 @@ export default function TeamProgress() {
         </div>
       )}
 
-      {/* Review Submission Modal */}
+      {/* Review Modal */}
       {showReviewTask && selectedTask && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/45 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowReviewTask(false);
-          }}
+          className="fixed inset-0 bg-[#0F172A]/45 flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="review-task-title"
         >
-          <div className="z-panel w-full max-w-md p-6">
-            <h2 className="font-heading text-lg font-semibold text-[#14191F]">
-              Review: {selectedTask.title}
+          <div className="bg-white border border-[#E2E8F0] rounded-lg w-full max-w-md p-6">
+            <h2 id="review-task-title" className="text-lg font-semibold text-[#0F172A] mb-4">
+              Review Deliverable: {selectedTask.title}
             </h2>
-            <form onSubmit={handleReviewTask} className="mt-4 space-y-4">
+            <form onSubmit={handleReviewTask} className="space-y-4">
               <div>
-                <label className="z-label">Decision</label>
+                <label htmlFor="review-decision" className="z-label">Decision</label>
                 <select
+                  id="review-decision"
                   required
-                  className="z-select"
+                  className="z-input"
                   value={reviewForm.action}
                   onChange={(e) => setReviewForm({ ...reviewForm, action: e.target.value })}
                 >
-                  <option value="">Select action</option>
+                  <option value="">Select decision</option>
                   <option value="Accept">Accept (Mark Completed)</option>
-                  <option value="Reject">Reject (Return to In Progress)</option>
+                  <option value="Reject">Request Revisions (Return to In Progress)</option>
                 </select>
               </div>
               {reviewForm.action === "Reject" && (
                 <div>
-                  <label className="z-label text-[#991B1B]">
-                    Rejection Feedback (Required)
+                  <label htmlFor="review-reject-feedback" className="z-label text-[#B91C1C]">
+                    Revision feedback (required)
                   </label>
                   <textarea
+                    id="review-reject-feedback"
                     required
-                    className="z-textarea border-[#F8C4C4]"
+                    className="z-input min-h-[84px]"
                     rows={3}
                     value={reviewForm.hrFeedback}
                     onChange={(e) => setReviewForm({ ...reviewForm, hrFeedback: e.target.value })}
@@ -470,24 +496,27 @@ export default function TeamProgress() {
               )}
               {reviewForm.action === "Accept" && (
                 <div>
-                  <label className="z-label">Feedback (Optional)</label>
+                  <label htmlFor="review-accept-feedback" className="z-label">
+                    Notes (optional)
+                  </label>
                   <textarea
-                    className="z-textarea"
+                    id="review-accept-feedback"
+                    className="z-input min-h-[72px]"
                     rows={2}
                     value={reviewForm.hrFeedback}
                     onChange={(e) => setReviewForm({ ...reviewForm, hrFeedback: e.target.value })}
                   />
                 </div>
               )}
-              <div className="flex justify-end gap-2 border-t border-[#ECECE8] pt-4">
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => setShowReviewTask(false)}
-                  className="z-btn z-btn-secondary z-btn-sm"
+                  className="z-btn z-btn-secondary"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="z-btn z-btn-primary z-btn-sm">
+                <button type="submit" className="z-btn z-btn-primary">
                   Submit Decision
                 </button>
               </div>

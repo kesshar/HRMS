@@ -1,6 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import API from "../services/api";
-import PageHeader from "../components/PageHeader";
 
 function computeSecondsLeft(data) {
   if (!data) return 0;
@@ -17,15 +16,18 @@ function fmtCountdown(s) {
 }
 
 function fmtTime(iso) {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 const DURATION_OPTIONS = [
-  { label: "15 minutes", value: 15 },
-  { label: "30 minutes", value: 30 },
-  { label: "45 minutes", value: 45 },
+  { label: "15 min", value: 15 },
+  { label: "30 min", value: 30 },
+  { label: "45 min", value: 45 },
   { label: "1 hour", value: 60 },
-  { label: "90 minutes", value: 90 },
+  { label: "90 min", value: 90 },
   { label: "2 hours", value: 120 },
 ];
 
@@ -36,6 +38,7 @@ function AdminPanel() {
   const [ending, setEnding] = useState(false);
   const [copied, setCopied] = useState(false);
   const [employees, setEmployees] = useState([]);
+
   const [duration, setDuration] = useState(60);
   const [accessType, setAccessType] = useState("all");
   const [selectedEmps, setSelectedEmps] = useState([]);
@@ -45,7 +48,7 @@ function AdminPanel() {
 
   useEffect(() => {
     API.get("/employees")
-      .then((r) => setEmployees(Array.isArray(r.data) ? r.data : []))
+      .then((r) => setEmployees(r.data || []))
       .catch(() => {});
   }, []);
 
@@ -106,7 +109,7 @@ function AdminPanel() {
   };
 
   const handleEnd = async () => {
-    if (!window.confirm("End the meeting for everyone?")) return;
+    if (!window.confirm("End the current meeting for everyone?")) return;
     setEnding(true);
     try {
       await API.post("/meetings/jitsi/end");
@@ -133,16 +136,18 @@ function AdminPanel() {
   };
 
   const pct =
-    secs > 0 && meeting ? Math.min(100, (secs / (meeting.jitsiDuration * 60)) * 100) : 0;
+    secs > 0 && meeting
+      ? Math.min(100, (secs / (meeting.jitsiDuration * 60)) * 100)
+      : 0;
 
   return (
-    <div className="z-panel overflow-hidden">
-      <div className="border-b border-[#E2E3DE] bg-[#F1F1EE] px-6 py-4">
-        <h2 className="font-heading text-base font-semibold text-[#14191F]">
-          Meeting Session Control
+    <section className="z-panel overflow-hidden">
+      <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0]">
+        <h2 className="text-base font-semibold text-[#0F172A]">
+          Meeting Session
         </h2>
-        <p className="mt-0.5 text-xs text-[#5D6775]">
-          Start a timed video session and control participant access.
+        <p className="text-xs text-[#475569] mt-0.5">
+          Start a team video meeting with a chosen duration and participant access.
         </p>
       </div>
 
@@ -150,91 +155,114 @@ function AdminPanel() {
         {!meeting ? (
           <div className="space-y-6">
             <div>
-              <label className="z-label">Meeting Duration</label>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {DURATION_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setDuration(opt.value)}
-                    className={`rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
-                      duration === opt.value
-                        ? "border-[#0F4C45] bg-[#EAF3F1] text-[#0F4C45]"
-                        : "border-[#E2E3DE] bg-white text-[#4A5562] hover:bg-[#F7F7F5]"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              <span className="z-label">Duration</span>
+              <div className="grid grid-cols-3 gap-2.5">
+                {DURATION_OPTIONS.map((opt) => {
+                  const active = duration === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setDuration(opt.value)}
+                      className={`px-3 py-2.5 rounded-lg text-sm font-medium border min-h-[42px] transition-colors ${
+                        active
+                          ? "bg-[#EFF6FF] border-[#1D4ED8] text-[#1D4ED8]"
+                          : "bg-white border-[#CBD5E1] text-[#1E293B] hover:bg-[#F8FAFC]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div>
-              <label className="z-label">Participant Access</label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <span className="z-label">Participants</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
-                  { v: "all", label: "All Employees", sub: "Everyone in your organization" },
-                  { v: "selected", label: "Selected Only", sub: "Restrict to invited staff" },
-                ].map((opt) => (
-                  <button
-                    key={opt.v}
-                    type="button"
-                    onClick={() => setAccessType(opt.v)}
-                    className={`rounded-md border p-3.5 text-left transition-colors ${
-                      accessType === opt.v
-                        ? "border-[#0F4C45] bg-[#EAF3F1]"
-                        : "border-[#E2E3DE] bg-white hover:bg-[#F7F7F5]"
-                    }`}
-                  >
-                    <p className="text-sm font-semibold text-[#14191F]">{opt.label}</p>
-                    <p className="mt-0.5 text-xs text-[#5D6775]">{opt.sub}</p>
-                  </button>
-                ))}
+                  {
+                    v: "all",
+                    label: "All Employees",
+                    sub: "Anyone in your organization can join",
+                  },
+                  {
+                    v: "selected",
+                    label: "Selected Team Members",
+                    sub: "Restrict access to specific invitees",
+                  },
+                ].map((opt) => {
+                  const active = accessType === opt.v;
+                  return (
+                    <button
+                      key={opt.v}
+                      type="button"
+                      onClick={() => setAccessType(opt.v)}
+                      className={`p-3.5 rounded-lg border text-left transition-colors ${
+                        active
+                          ? "bg-[#EFF6FF] border-[#1D4ED8]"
+                          : "bg-white border-[#CBD5E1] hover:bg-[#F8FAFC]"
+                      }`}
+                    >
+                      <span
+                        className={`block text-sm font-semibold ${
+                          active ? "text-[#1D4ED8]" : "text-[#0F172A]"
+                        }`}
+                      >
+                        {opt.label}
+                      </span>
+                      <span className="block text-xs text-[#475569] mt-0.5">
+                        {opt.sub}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {accessType === "selected" && (
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                    Select Employees ({selectedEmps.length})
-                  </p>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[#475569]">
+                    Invitees ({selectedEmps.length} selected)
+                  </span>
                   {selectedEmps.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setSelectedEmps([])}
-                      className="text-xs font-medium text-[#991B1B] hover:underline"
+                      className="text-xs font-medium text-[#B91C1C]"
                     >
-                      Clear all
+                      Clear selection
                     </button>
                   )}
                 </div>
-                <div className="max-h-52 divide-y divide-[#ECECE8] overflow-y-auto rounded-md border border-[#E2E3DE]">
+                <div className="max-h-52 overflow-y-auto border border-[#CBD5E1] rounded-lg divide-y divide-[#E2E8F0]">
                   {employees.map((emp) => {
                     const sel = selectedEmps.includes(emp._id);
                     return (
                       <label
                         key={emp._id}
-                        className="flex cursor-pointer items-center gap-3 px-3.5 py-2.5 hover:bg-[#F7F7F5]"
+                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer text-sm ${
+                          sel ? "bg-[#EFF6FF]" : "bg-white hover:bg-[#F8FAFC]"
+                        }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={sel}
-                          onChange={() => toggleEmp(emp._id)}
-                          className="h-4 w-4 accent-[#0F4C45]"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-[#14191F]">{emp.name}</p>
-                          <p className="truncate text-xs text-[#5D6775]">
-                            {emp.department || emp.email}
-                          </p>
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={sel}
+                            onChange={() => toggleEmp(emp._id)}
+                            className="w-4 h-4 accent-[#1D4ED8]"
+                          />
+                          <div>
+                            <p className="font-medium text-[#0F172A]">{emp.name}</p>
+                            <p className="text-xs text-[#475569]">
+                              {emp.department || emp.email}
+                            </p>
+                          </div>
                         </div>
                       </label>
                     );
                   })}
-                  {employees.length === 0 && (
-                    <p className="p-4 text-center text-xs text-[#5D6775]">No employees found</p>
-                  )}
                 </div>
               </div>
             )}
@@ -243,48 +271,46 @@ function AdminPanel() {
               id="start-meeting-btn"
               type="button"
               onClick={handleStart}
-              disabled={loading || (accessType === "selected" && selectedEmps.length === 0)}
-              className="z-btn z-btn-primary w-full"
+              disabled={
+                loading || (accessType === "selected" && selectedEmps.length === 0)
+              }
+              className="z-btn z-btn-primary w-full min-h-[44px]"
             >
-              {loading
-                ? "Creating Session..."
-                : `Start ${DURATION_OPTIONS.find((o) => o.value === duration)?.label} Meeting`}
+              {loading ? "Creating meeting..." : "Start Meeting"}
             </button>
           </div>
         ) : (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="z-badge z-badge-success">Live Session</span>
-                <span className="text-xs text-[#5D6775]">
-                  {meeting.jitsiDuration} min · ends {fmtTime(meeting.jitsiExpiresAt)}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="z-badge z-badge-success">Live</span>
+                <span className="text-xs text-[#475569] tabular-nums">
+                  Ends at {fmtTime(meeting.jitsiExpiresAt)}
                 </span>
               </div>
-              <span className="font-mono text-sm font-semibold tabular-nums text-[#0F4C45]">
+              <span className="text-sm font-semibold text-[#047857] tabular-nums">
                 {fmtCountdown(secs)} remaining
               </span>
             </div>
 
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#ECECE8]">
+            <div className="w-full h-2 bg-[#F1F5F9] rounded-full overflow-hidden">
               <div
                 style={{ width: `${pct}%` }}
-                className="h-full bg-[#0F4C45] transition-all duration-1000"
+                className="h-full bg-[#047857] rounded-full transition-all"
               />
             </div>
 
-            <div className="rounded-md border border-[#E2E3DE] bg-[#F7F7F5] p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                Meeting Link
-              </p>
-              <p className="mt-1 break-all font-mono text-xs text-[#0F4C45]">
+            <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg space-y-3">
+              <p className="text-xs font-medium text-[#475569]">Meeting Link</p>
+              <p className="text-sm font-medium text-[#1D4ED8] break-all">
                 {meeting.jitsiLink}
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2.5">
                 <button
                   id="copy-link-btn"
                   type="button"
                   onClick={handleCopy}
-                  className="z-btn z-btn-secondary z-btn-sm"
+                  className="z-btn z-btn-secondary"
                 >
                   {copied ? "Copied" : "Copy Link"}
                 </button>
@@ -292,7 +318,7 @@ function AdminPanel() {
                   id="open-meeting-btn"
                   type="button"
                   onClick={() => window.open(meeting.jitsiLink, "_blank")}
-                  className="z-btn z-btn-primary z-btn-sm"
+                  className="z-btn z-btn-primary"
                 >
                   Open Meeting
                 </button>
@@ -302,12 +328,12 @@ function AdminPanel() {
             {meeting.jitsiAccessType === "selected" &&
               meeting.jitsiSelectedEmployees?.length > 0 && (
                 <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#5D6775]">
-                    Invited Employees ({meeting.jitsiSelectedEmployees.length})
+                  <p className="text-xs font-medium text-[#475569] mb-2">
+                    Invited ({meeting.jitsiSelectedEmployees.length})
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {meeting.jitsiSelectedEmployees.map((emp) => (
-                      <span key={emp._id} className="z-badge">
+                      <span key={emp._id} className="z-badge z-badge-info">
                         {emp.name}
                       </span>
                     ))}
@@ -322,12 +348,12 @@ function AdminPanel() {
               disabled={ending}
               className="z-btn z-btn-danger w-full"
             >
-              {ending ? "Ending Meeting..." : "End Meeting for Everyone"}
+              {ending ? "Ending..." : "End Meeting for Everyone"}
             </button>
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -360,73 +386,77 @@ function EmployeePanel() {
           return c - 1;
         });
       }, 1000);
-    } catch {
-      setMeeting(null);
-      setSecs(0);
-      clearInterval(tickRef.current);
+    } catch (err) {
+      const code = err.response?.data?.code;
+      const status = err.response?.status;
+      if (code === "NOT_INVITED" || status === 404) {
+        setMeeting(null);
+        setSecs(0);
+        clearInterval(tickRef.current);
+      }
     }
   }, []);
 
   useEffect(() => {
-    const initTimer = setTimeout(fetchActive, 0);
+    let active = true;
+    const poll = async () => {
+      if (active) {
+        await fetchActive();
+      }
+    };
+    poll();
     pollRef.current = setInterval(fetchActive, 15000);
     return () => {
-      clearTimeout(initTimer);
+      active = false;
       clearInterval(pollRef.current);
       clearInterval(tickRef.current);
     };
   }, [fetchActive]);
 
   return (
-    <div className="z-panel overflow-hidden">
-      <div className="flex items-center justify-between border-b border-[#E2E3DE] bg-[#F1F1EE] px-6 py-4">
+    <section className="z-panel overflow-hidden">
+      <div className="px-6 py-4 bg-[#F1F5F9] border-b border-[#E2E8F0] flex items-center justify-between">
         <div>
-          <h2 className="font-heading text-base font-semibold text-[#14191F]">
-            Active Meeting Session
+          <h2 className="text-base font-semibold text-[#0F172A]">
+            Team Meeting
           </h2>
-          <p className="mt-0.5 text-xs text-[#5D6775]">
-            {meeting ? "A team meeting is currently in progress." : "No ongoing meeting right now."}
+          <p className="text-xs text-[#475569] mt-0.5">
+            {meeting ? "A meeting is active now." : "No active meeting right now."}
           </p>
         </div>
         {meeting && <span className="z-badge z-badge-success">Live</span>}
       </div>
 
-      <div className="p-6">
+      <div className="p-8 text-center">
         {meeting ? (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#E2E3DE] bg-[#F7F7F5] p-4">
-              <div>
-                <p className="text-sm font-semibold text-[#14191F]">Session Ready</p>
-                <p className="mt-0.5 text-xs text-[#5D6775]">
-                  {meeting.jitsiAccessType === "all"
-                    ? "Open to all employees"
-                    : "Restricted invite"}
-                </p>
-              </div>
-              <span className="font-mono text-sm font-semibold text-[#0F4C45]">
-                {fmtCountdown(secs)} left
-              </span>
-            </div>
-
+            <h3 className="text-lg font-semibold text-[#0F172A]">
+              Your meeting is ready
+            </h3>
+            <p className="text-sm text-[#047857] font-medium tabular-nums">
+              {fmtCountdown(secs)} remaining
+            </p>
             <button
               id="join-meeting-btn"
               type="button"
               onClick={() => window.open(meeting.jitsiLink, "_blank", "noopener")}
-              className="z-btn z-btn-primary w-full"
+              className="z-btn z-btn-emerald min-h-[44px] px-6"
             >
-              Join Meeting in New Tab
+              Join Meeting
             </button>
           </div>
         ) : (
-          <div className="py-8 text-center">
-            <p className="text-sm font-medium text-[#14191F]">No Active Meeting</p>
-            <p className="mt-1 text-xs text-[#5D6775]">
-              This page refreshes automatically every 15 seconds.
+          <div className="py-4">
+            <h3 className="text-base font-semibold text-[#0F172A]">
+              No active meeting
+            </h3>
+            <p className="text-sm text-[#475569] mt-1">
+              When an administrator starts a meeting for you, a join button will appear here.
             </p>
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -435,16 +465,15 @@ export default function Meetings() {
   const isAdmin = role === "admin" || role === "hr";
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader
-        eyebrow="Communication"
-        title={isAdmin ? "Video Meetings" : "Team Meetings"}
-        description={
-          isAdmin
-            ? "Create timed Jitsi meeting rooms for all staff or selected participants."
-            : "Join live team meetings opened by your administrator."
-        }
-      />
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div className="pb-5 border-b border-[#E2E8F0]">
+        <h1 className="text-2xl font-semibold text-[#0F172A]">Meetings</h1>
+        <p className="text-sm text-[#475569] mt-1">
+          {isAdmin
+            ? "Start and share live team video sessions."
+            : "Join live team video meetings when available."}
+        </p>
+      </div>
 
       {isAdmin ? <AdminPanel /> : <EmployeePanel />}
     </div>

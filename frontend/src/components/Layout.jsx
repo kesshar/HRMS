@@ -3,21 +3,21 @@ import { Outlet } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
 
-function WorkspaceShell({ prefix, isEmployee = false }) {
+function PortalLayout({ prefix, isEmployee = false }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-[#F7F7F5] text-[#14191F]">
+    <div className="min-h-screen flex bg-[#F8FAFC] text-[#1E293B]">
       <Sidebar
         prefix={prefix}
         isEmployee={isEmployee}
         mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
+        onClose={() => setMobileMenuOpen(false)}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        <Navbar onMenuToggle={() => setMobileMenuOpen((prev) => !prev)} />
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">
           <Outlet />
         </main>
       </div>
@@ -26,9 +26,9 @@ function WorkspaceShell({ prefix, isEmployee = false }) {
 }
 
 export function AdminLayout() {
-  return <WorkspaceShell prefix="/admin" isEmployee={false} />;
+  return <PortalLayout prefix="/admin" isEmployee={false} />;
 }
 
 export function EmployeeLayout() {
-  return <WorkspaceShell prefix="/employee" isEmployee={true} />;
+  return <PortalLayout prefix="/employee" isEmployee={true} />;
 }
